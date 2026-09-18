@@ -303,7 +303,7 @@ export class AsrSocket {
             }, 15000);
             this.pendingStart = { resolve, reject, timer };
             // device は system-client のときだけ意味を持つ（表示名をそのまま返す）。
-            // lowLatency はマイク入力の文字起こしにだけ効く（サーバー側で判定する）。
+            // lowLatency はマイク・PC音声共通の速報優先（文字起こし専用）。
             // language も文字起こしにだけ効く（口述側はサーバーが無視する）。
             this.send({
                 type: "start", stripSpace, symbols, mode, source, device,

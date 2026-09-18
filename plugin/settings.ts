@@ -17,6 +17,8 @@ export interface VoxCraftSettings {
     dictionarySetByEndpoint: Record<string, string>; // 接続先URLごとの辞書セットID
     systemDeviceByEndpoint: Record<string, string>;  // 接続先URLごとのPC音声の入力先（空=既定の出力）
     transcribeLanguage: TranscribeLanguage; // 文字起こしの言語。口述には効かない
+    transcribeLowLatency: boolean;
+    transcribeFolder: string;
     stripJaAlnumSpace: boolean; // 日本語と英数字の間の半角スペース除去
     symbolDictation: boolean;   // 「まる」等の記号読み上げ
     enableCommands: boolean;    // 音声コマンドを有効化
@@ -40,6 +42,8 @@ export const DEFAULT_SETTINGS: VoxCraftSettings = {
     // しかも全部が1.6秒未満の短いチャンク（サーバー側で判定から外している）。
     // 選ばせるほど当たらない設定なので、既定で正しく動くほうを選ぶ。
     transcribeLanguage: "auto",
+    transcribeLowLatency: true,
+    transcribeFolder: "音声メモ",
     stripJaAlnumSpace: true,
     symbolDictation: true,
     enableCommands: true,
@@ -73,6 +77,8 @@ export function migrateSettings(s: VoxCraftSettings): VoxCraftSettings {
     if (typeof s.showToolbar !== "boolean") s.showToolbar = true;
     if (typeof s.suppressKeyboard !== "boolean") s.suppressKeyboard = true;
     if (typeof s.keepScreenOn !== "boolean") s.keepScreenOn = true;
+    if (typeof s.transcribeLowLatency !== "boolean") s.transcribeLowLatency = true;
+    if (typeof s.transcribeFolder !== "string") s.transcribeFolder = "音声メモ";
     delete s.serverUrl;
     return s;
 }
@@ -455,6 +461,25 @@ export class VoxCraftSettingTab extends PluginSettingTab {
 
         // ---- 認識・整形オプション ----
         containerEl.createEl("h3", { text: "認識・整形" });
+
+        new Setting(containerEl)
+            .setName("文字起こしは速報を優先")
+            .setDesc("短い区間で先に表示し、約30秒分の文脈で順次補正します。速報には誤認識が増える場合があります。オフにすると従来の長い区間で認識します。次回の開始から適用。")
+            .addToggle((t) => t.setValue(this.plugin.settings.transcribeLowLatency).onChange(async (v) => {
+                this.plugin.settings.transcribeLowLatency = v;
+                await this.plugin.saveSettings();
+            }));
+
+        new Setting(containerEl)
+            .setName("音声メモの保存フォルダ")
+            .setDesc("Vault内のフォルダ。開始時に日時名の専用ノートを作成します。未作成のフォルダは自動作成。空欄はVault直下。手動メモは別ノートに記入してください。")
+            .addText((t) => {
+                t.inputEl.setAttribute("aria-label", "音声メモの保存フォルダ");
+                t.setPlaceholder("音声メモ").setValue(this.plugin.settings.transcribeFolder).onChange(async (v) => {
+                    this.plugin.settings.transcribeFolder = v.trim();
+                    await this.plugin.saveSettings();
+                });
+            });
 
         new Setting(containerEl)
             .setName("文字起こしの言語")

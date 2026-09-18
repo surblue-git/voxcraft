@@ -67,6 +67,7 @@ import { wordRangeAt } from "./select";
 import { keyboardExtension, isKeyboardSuppressed, setKeyboardSuppressed } from "./keyboard";
 import { DictationToolbar } from "./toolbar";
 import { ScreenWakeLock } from "./wakelock";
+import { createAudioMemo } from "./transcribe-note";
 
 // 右クリック相当（Mac では Ctrl+クリックも）か。メニュー用の操作なので録音トグルからは除外する。
 function isSecondaryClick(evt: MouseEvent): boolean {
@@ -153,6 +154,8 @@ export default class VoxCraftPlugin extends Plugin {
 
     // 口述対象として録音開始時に固定するエディタ（背面作業やノート切替の影響を受けない）。
     private cm: EditorView | null = null;
+    private transcriptView: MarkdownView | null = null;
+    private transcriptFile: MarkdownView["file"] = null;
     // アンカーに追記したチャンク列（取り消し・変換戻しの対象特定に使う。アンカー相対）。
     private chunks: string[] = [];
     // 変換戻しの応答が返るまで対象範囲を覚えておく。
@@ -262,6 +265,12 @@ export default class VoxCraftPlugin extends Plugin {
             callback: () => this.stopRecording(),
         });
         this.addCommand({
+            id: "start-transcribe",
+            name: "文字起こしを開始",
+            icon: "file-audio",
+            callback: () => void this.startRecording("transcribe"),
+        });
+        this.addCommand({
             id: "toggle-transcribe",
             name: "文字起こし（動画・会議・会見）の開始/停止",
             icon: "file-audio",
@@ -271,9 +280,7 @@ export default class VoxCraftPlugin extends Plugin {
             },
         });
         this.addCommand({
-            // 目の前の相手と話していて、テキストが早く出てほしいときだけ。
-            // 認識に回す単位が短くなるぶん、定型句の幻覚が出やすくなる
-            // （config.nearby_join_sec の注記を参照）。会議・会見・動画には使わない。
+            // 既存のホットキーを維持する。設定にかかわらず速報優先で開始。
             id: "toggle-transcribe-nearby",
             name: "文字起こし【対面インタビュー・低遅延】の開始/停止",
             icon: "users",
@@ -403,14 +410,11 @@ export default class VoxCraftPlugin extends Plugin {
     private async startRecording(
         mode: AsrMode = "dictation",
         source: AsrSource = "microphone",
-        // 対面インタビュー用。認識に回す単位を短くして表示を早める代わりに、
-        // 定型句の幻覚が出やすくなる。既定（長い連結）で不利になる録音は
-        // 実測で見つからなかったので、こちらは明示的に選んだときだけ。
-        lowLatency = false
+        lowLatency = mode === "transcribe" && this.settings.transcribeLowLatency
     ): Promise<void> {
         if (this.recording || this.starting || this.stopping) return;
-        const cm = this.getActiveCm();
-        if (!cm) {
+        let cm = this.getActiveCm();
+        if (mode === "dictation" && !cm) {
             new Notice("VoxCraft: 挿入先のノート（編集モード）を開いてください。");
             return;
         }
@@ -469,6 +473,28 @@ export default class VoxCraftPlugin extends Plugin {
         }
 
         try {
+            this.transcriptView = null;
+            this.transcriptFile = null;
+            if (mode === "transcribe") {
+                const file = await createAudioMemo(this.app.vault, this.settings.transcribeFolder);
+                const leaf = this.app.workspace.getLeaf(Platform.isMobile ? "tab" : "split");
+                await leaf.openFile(file, { state: { mode: "source" } });
+                if (!(leaf.view instanceof MarkdownView)) throw new Error("音声メモを開けませんでした。");
+                this.transcriptView = leaf.view;
+                this.transcriptFile = file;
+                cm = (leaf.view.editor as Editor & { cm?: EditorView }).cm ?? null;
+            }
+            if (!cm) throw new Error("ノートの編集画面を開けませんでした。");
+            // サーバー音声は started 直後から届くため、開始要求より先に挿入先を固定する。
+            this.cm = cm;
+            this.chunks = [];
+            this.reconvertTraversal = null;
+            this.canceled = [];
+            this.pendingReconvert = null;
+            this.setPendingRespeak(null);
+            this.suppressJoiner = true;
+            setAnchor(cm, cm.state.selection.main.head);
+            clearDictated(cm);
             const connectedUrl = this.socket.activeUrl;
             const dictionarySetId = connectedUrl
                 ? this.dictionarySetIdFor(connectedUrl)
@@ -541,19 +567,6 @@ export default class VoxCraftPlugin extends Plugin {
                 return;
             }
         }
-
-        // 口述対象を固定し、現在のカーソル位置にアンカーを立てる。
-        this.cm = cm;
-        this.chunks = [];
-        this.reconvertTraversal = null;
-        this.canceled = [];
-        this.pendingReconvert = null;
-        this.setPendingRespeak(null);
-        this.suppressJoiner = true; // 最初のチャンクには息継ぎ読点を打たない
-        setAnchor(cm, cm.state.selection.main.head);
-        // 前のセッションで口述した範囲は持ち越さない。タップの対象は
-        // 「いま喋って入れたところ」に限る（古い本文まで叩けると邪魔になる）。
-        clearDictated(cm);
 
         if (mode === "transcribe") {
             // 画面が消えると AudioContext ごと止まる（Android）。長時間まわす
@@ -1044,6 +1057,7 @@ export default class VoxCraftPlugin extends Plugin {
     // 音声コマンドは判定しない（動画側の発話で勝手にコマンドが走るのを防ぐ）。
     // 捨てられた音声区間は欠落マーカーとして本文に残し、後から復旧できるようにする。
     private handleTranscribeChunk(text: string, msg?: ServerMessage): void {
+        if (!this.transcriptTargetAvailable()) return;
         const start = msg?.start;
         const end = msg?.end;
 
@@ -1073,10 +1087,10 @@ export default class VoxCraftPlugin extends Plugin {
         if (end !== undefined) this.lastAudioEnd = end;
     }
 
-    // PC音声の速報範囲を、同じ音声を30秒前後まとめて認識した結果へ差し替える。
+    // 速報範囲を、同じ音声を30秒前後まとめて認識した結果へ差し替える。
     // 追記後にユーザーが本文を編集していた場合は、変更を上書きせず補正を見送る。
     private handleTranscribeRefinement(text: string, msg: ServerMessage): void {
-        if (this.mode !== "transcribe" || !isSystemSource(this.source) || !text) return;
+        if (this.mode !== "transcribe" || !text || !this.transcriptTargetAvailable()) return;
         const start = msg.start;
         const end = msg.end;
         const revision = msg.revision;
@@ -1232,6 +1246,7 @@ export default class VoxCraftPlugin extends Plugin {
     // アンカー位置に追記する。ユーザーが手動でカーソルを離していれば、
     // その編集位置は動かさず（follow=false）、アンカーにだけ差し込む。
     private insertText(text: string): void {
+        if (this.mode === "transcribe" && !this.transcriptTargetAvailable()) return;
         const cm = this.cm;
         if (!cm || !cm.dom.isConnected) return;
         let anchor = getAnchor(cm);
@@ -1509,15 +1524,14 @@ export default class VoxCraftPlugin extends Plugin {
             const where = this.source === "system-client" ? "この端末" : "サーバー機";
             // 音が来ていないと分かっている間は、レベルメーターで上書きされても
             // 消えないようにここへ出す（通知を見落としても気づけるように）。
-            const head = this.noAudioWarned ? "⚠ 音が来ていません" : "● PC音声を文字起こし中";
+            const head = this.noAudioWarned ? "⚠ 音が来ていません" :
+                `● PC音声を文字起こし中${this.lowLatencyActive ? "（速報優先）" : ""}`;
             return this.sourceDevice
                 ? `${head}（${where}: ${this.sourceDevice}）${dictionary}`
                 : `${head}（${where}）${dictionary}`;
         }
         if (this.mode === "transcribe") {
-            // 既定は表示が8秒ほどのまとまりで出る。低遅延で始めたときだけ明示して、
-            // 「反応が遅い」と「コマンドを間違えた」を取り違えないようにする。
-            return `● 文字起こし中${this.lowLatencyActive ? "（低遅延）" : ""}${dictionary}`;
+            return `● 文字起こし中${this.lowLatencyActive ? "（速報優先）" : ""}${dictionary}`;
         }
         return `● 録音中${dictionary}`;
     }
@@ -2600,6 +2614,18 @@ export default class VoxCraftPlugin extends Plugin {
     }
 
     // ---- ユーティリティ ----
+
+    // 同じエディタが別ファイルに再利用されても、手動メモへ流し込まない。
+    private transcriptTargetAvailable(): boolean {
+        if (this.transcriptView?.file === this.transcriptFile && this.transcriptFile &&
+            this.cm?.dom.isConnected &&
+            (this.transcriptView.editor as Editor & { cm?: EditorView }).cm === this.cm) return true;
+        if (this.recording) {
+            new Notice("VoxCraft: 音声メモの編集画面が閉じられたため停止します。未反映の音声は保存録音から復旧できます。", 8000);
+            this.stopRecording();
+        }
+        return false;
+    }
 
     // アクティブな Markdown エディタの CodeMirror6 ビューを得る。
     private getActiveCm(): EditorView | null {

@@ -58,25 +58,20 @@ def test_long_joining_is_the_default_for_transcription():
     assert default[0] >= 10.0 and default[1] >= 6.0 and default[2] >= 4.0
 
 
-def test_low_latency_shortens_only_the_joining():
-    # 対面インタビュー用。音の切り方（VAD）には触れない。
-    assert _params(_build_chunker("transcribe", "microphone")) == _params(
-        _build_chunker("transcribe", "microphone")
-    )
+def test_low_latency_bounds_continuous_speech_for_every_source():
+    for source in ("microphone", *SYSTEM_SOURCES):
+        fast = _build_chunker("transcribe", source, True)
+        assert fast._max_samples == 3 * config.sample_rate
+        assert fast._silence_frames <= _silence_frames(0.35)
     default = _join_profile(False, False)
     nearby = _join_profile(False, True)
-    assert nearby == (
-        config.nearby_join_sec,
-        config.nearby_join_hold_sec,
-        config.nearby_join_break_sec,
-    )
     # 表示を早めるぶん、3つとも既定より短い。
     assert nearby[0] < default[0] and nearby[1] < default[1] and nearby[2] < default[2]
 
 
-def test_low_latency_does_not_override_pc_audio():
-    # PC音声は応答性を気にする必要がない。lowLatency を送られても system の値のまま。
-    assert _join_profile(True, True) == _join_profile(True, False)
+def test_low_latency_is_shared_by_pc_audio_and_microphone():
+    assert _join_profile(True, True) == _join_profile(False, True)
+    assert _join_profile(True, True)[1] < _join_profile(True, False)[1]
 
 
 def test_dictation_is_unaffected_by_source():
@@ -85,6 +80,7 @@ def test_dictation_is_unaffected_by_source():
     for source in SYSTEM_SOURCES:
         assert _params(_build_chunker("dictation", source)) == _params(baseline)
     assert baseline._max_samples == int(config.max_chunk_sec * config.sample_rate)
+    assert _params(_build_chunker("dictation", "microphone", True)) == _params(baseline)
 
 
 if __name__ == "__main__":

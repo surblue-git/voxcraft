@@ -1498,6 +1498,8 @@ var DEFAULT_SETTINGS = {
   // しかも全部が1.6秒未満の短いチャンク（サーバー側で判定から外している）。
   // 選ばせるほど当たらない設定なので、既定で正しく動くほうを選ぶ。
   transcribeLanguage: "auto",
+  transcribeLowLatency: true,
+  transcribeFolder: "\u97F3\u58F0\u30E1\u30E2",
   stripJaAlnumSpace: true,
   symbolDictation: true,
   enableCommands: true,
@@ -1535,6 +1537,10 @@ function migrateSettings(s) {
     s.suppressKeyboard = true;
   if (typeof s.keepScreenOn !== "boolean")
     s.keepScreenOn = true;
+  if (typeof s.transcribeLowLatency !== "boolean")
+    s.transcribeLowLatency = true;
+  if (typeof s.transcribeFolder !== "string")
+    s.transcribeFolder = "\u97F3\u58F0\u30E1\u30E2";
   delete s.serverUrl;
   return s;
 }
@@ -1819,6 +1825,17 @@ var VoxCraftSettingTab = class extends import_obsidian3.PluginSettingTab {
       })
     );
     containerEl.createEl("h3", { text: "\u8A8D\u8B58\u30FB\u6574\u5F62" });
+    new import_obsidian3.Setting(containerEl).setName("\u6587\u5B57\u8D77\u3053\u3057\u306F\u901F\u5831\u3092\u512A\u5148").setDesc("\u77ED\u3044\u533A\u9593\u3067\u5148\u306B\u8868\u793A\u3057\u3001\u7D0430\u79D2\u5206\u306E\u6587\u8108\u3067\u9806\u6B21\u88DC\u6B63\u3057\u307E\u3059\u3002\u901F\u5831\u306B\u306F\u8AA4\u8A8D\u8B58\u304C\u5897\u3048\u308B\u5834\u5408\u304C\u3042\u308A\u307E\u3059\u3002\u30AA\u30D5\u306B\u3059\u308B\u3068\u5F93\u6765\u306E\u9577\u3044\u533A\u9593\u3067\u8A8D\u8B58\u3057\u307E\u3059\u3002\u6B21\u56DE\u306E\u958B\u59CB\u304B\u3089\u9069\u7528\u3002").addToggle((t) => t.setValue(this.plugin.settings.transcribeLowLatency).onChange(async (v) => {
+      this.plugin.settings.transcribeLowLatency = v;
+      await this.plugin.saveSettings();
+    }));
+    new import_obsidian3.Setting(containerEl).setName("\u97F3\u58F0\u30E1\u30E2\u306E\u4FDD\u5B58\u30D5\u30A9\u30EB\u30C0").setDesc("Vault\u5185\u306E\u30D5\u30A9\u30EB\u30C0\u3002\u958B\u59CB\u6642\u306B\u65E5\u6642\u540D\u306E\u5C02\u7528\u30CE\u30FC\u30C8\u3092\u4F5C\u6210\u3057\u307E\u3059\u3002\u672A\u4F5C\u6210\u306E\u30D5\u30A9\u30EB\u30C0\u306F\u81EA\u52D5\u4F5C\u6210\u3002\u7A7A\u6B04\u306FVault\u76F4\u4E0B\u3002\u624B\u52D5\u30E1\u30E2\u306F\u5225\u30CE\u30FC\u30C8\u306B\u8A18\u5165\u3057\u3066\u304F\u3060\u3055\u3044\u3002").addText((t) => {
+      t.inputEl.setAttribute("aria-label", "\u97F3\u58F0\u30E1\u30E2\u306E\u4FDD\u5B58\u30D5\u30A9\u30EB\u30C0");
+      t.setPlaceholder("\u97F3\u58F0\u30E1\u30E2").setValue(this.plugin.settings.transcribeFolder).onChange(async (v) => {
+        this.plugin.settings.transcribeFolder = v.trim();
+        await this.plugin.saveSettings();
+      });
+    });
     new import_obsidian3.Setting(containerEl).setName("\u6587\u5B57\u8D77\u3053\u3057\u306E\u8A00\u8A9E").setDesc(
       "\u53E3\u8FF0\u306B\u306F\u5F71\u97FF\u3057\u306A\u3044\uFF08\u5E38\u306B\u65E5\u672C\u8A9E\uFF09\u3002\u65E2\u5B9A\u306E\u300C\u81EA\u52D5\u5224\u5225\u300D\u306F\u3001\u30C1\u30E3\u30F3\u30AF\u3054\u3068\u306B\u8A00\u8A9E\u3092\u5224\u5B9A\u3057\u3066\u5207\u308A\u66FF\u3048\u308B\u3002\u7D14\u65E5\u672C\u8A9E\u306E\u9332\u97F3\u3067\u8AA4\u3063\u3066\u82F1\u8A9E\u3068\u5224\u5B9A\u3057\u305F\u306E\u306F\u5B9F\u6E2C 0.4\u301C0.8%\uFF08\u5168\u90E81.6\u79D2\u672A\u6E80\u306E\u77ED\u3044\u30C1\u30E3\u30F3\u30AF\u3067\u3001\u305D\u308C\u3089\u306F\u5224\u5B9A\u304B\u3089\u5916\u3057\u3066\u3042\u308B\uFF09\u3002\u4EE3\u511F\u306F1\u30C1\u30E3\u30F3\u30AF\u3042\u305F\u308A\u7D0496\u30DF\u30EA\u79D2\u3002\u56FA\u5B9A\u3057\u305F\u3044\u3068\u304D\u3060\u3051\u65E5\u672C\u8A9E\uFF0F\u82F1\u8A9E\u3092\u9078\u3076\u3002\u82F1\u8A9E\u3067\u306F\u65E5\u672C\u8A9E\u5411\u3051\u306E\u5F8C\u51E6\u7406\uFF08\u8F9E\u66F8\u30FB\u81EA\u52D5\u53E5\u8AAD\u70B9\uFF09\u304C\u5F53\u305F\u3089\u306A\u3044\u3002"
     ).addDropdown((d) => {
@@ -3026,6 +3043,38 @@ var ScreenWakeLock = class {
   }
 };
 
+// transcribe-note.ts
+function audioMemoFolder(value) {
+  const path = value.trim().replace(/\\/g, "/");
+  if (path.startsWith("/") || /[:*?"<>|]/.test(path) || path.split("/").some((part) => part === "." || part === "..")) {
+    throw new Error("\u4FDD\u5B58\u5148\u306B\u306FVault\u5185\u306E\u30D5\u30A9\u30EB\u30C0\u3092\u6307\u5B9A\u3057\u3066\u304F\u3060\u3055\u3044\u3002");
+  }
+  return path.split("/").filter(Boolean).join("/");
+}
+function audioMemoTitle(date) {
+  const pad = (n) => String(n).padStart(2, "0");
+  return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())} ${pad(date.getHours())}-${pad(date.getMinutes())}-${pad(date.getSeconds())}`;
+}
+async function createAudioMemo(vault, folder, date = /* @__PURE__ */ new Date()) {
+  const dir = audioMemoFolder(folder);
+  let parent = "";
+  for (const part of dir.split("/").filter(Boolean)) {
+    parent = parent ? `${parent}/${part}` : part;
+    const existing = vault.getAbstractFileByPath(parent);
+    if (!existing)
+      await vault.createFolder(parent);
+    else if (!("children" in existing))
+      throw new Error(`\u4FDD\u5B58\u5148\u300C${parent}\u300D\u306F\u30D5\u30A9\u30EB\u30C0\u3067\u306F\u3042\u308A\u307E\u305B\u3093\u3002`);
+  }
+  const title = audioMemoTitle(date);
+  const base = dir ? `${dir}/${title}` : title;
+  let path = `${base}.md`;
+  for (let suffix = 2; vault.getAbstractFileByPath(path); suffix += 1) {
+    path = `${base} (${suffix}).md`;
+  }
+  return vault.create(path, "");
+}
+
 // main.ts
 function isSecondaryClick(evt) {
   return evt.button !== 0 || import_obsidian7.Platform.isMacOS && evt.ctrlKey;
@@ -3080,6 +3129,8 @@ var VoxCraftPlugin = class extends import_obsidian7.Plugin {
     this.reconnecting = false;
     // 口述対象として録音開始時に固定するエディタ（背面作業やノート切替の影響を受けない）。
     this.cm = null;
+    this.transcriptView = null;
+    this.transcriptFile = null;
     // アンカーに追記したチャンク列（取り消し・変換戻しの対象特定に使う。アンカー相対）。
     this.chunks = [];
     // 変換戻しの応答が返るまで対象範囲を覚えておく。
@@ -3180,6 +3231,12 @@ var VoxCraftPlugin = class extends import_obsidian7.Plugin {
       callback: () => this.stopRecording()
     });
     this.addCommand({
+      id: "start-transcribe",
+      name: "\u6587\u5B57\u8D77\u3053\u3057\u3092\u958B\u59CB",
+      icon: "file-audio",
+      callback: () => void this.startRecording("transcribe")
+    });
+    this.addCommand({
       id: "toggle-transcribe",
       name: "\u6587\u5B57\u8D77\u3053\u3057\uFF08\u52D5\u753B\u30FB\u4F1A\u8B70\u30FB\u4F1A\u898B\uFF09\u306E\u958B\u59CB/\u505C\u6B62",
       icon: "file-audio",
@@ -3191,9 +3248,7 @@ var VoxCraftPlugin = class extends import_obsidian7.Plugin {
       }
     });
     this.addCommand({
-      // 目の前の相手と話していて、テキストが早く出てほしいときだけ。
-      // 認識に回す単位が短くなるぶん、定型句の幻覚が出やすくなる
-      // （config.nearby_join_sec の注記を参照）。会議・会見・動画には使わない。
+      // 既存のホットキーを維持する。設定にかかわらず速報優先で開始。
       id: "toggle-transcribe-nearby",
       name: "\u6587\u5B57\u8D77\u3053\u3057\u3010\u5BFE\u9762\u30A4\u30F3\u30BF\u30D3\u30E5\u30FC\u30FB\u4F4E\u9045\u5EF6\u3011\u306E\u958B\u59CB/\u505C\u6B62",
       icon: "users",
@@ -3323,12 +3378,12 @@ var VoxCraftPlugin = class extends import_obsidian7.Plugin {
     else
       void this.startRecording();
   }
-  async startRecording(mode = "dictation", source = "microphone", lowLatency = false) {
-    var _a, _b, _c;
+  async startRecording(mode = "dictation", source = "microphone", lowLatency = mode === "transcribe" && this.settings.transcribeLowLatency) {
+    var _a, _b, _c, _d;
     if (this.recording || this.starting || this.stopping)
       return;
-    const cm = this.getActiveCm();
-    if (!cm) {
+    let cm = this.getActiveCm();
+    if (mode === "dictation" && !cm) {
       new import_obsidian7.Notice("VoxCraft: \u633F\u5165\u5148\u306E\u30CE\u30FC\u30C8\uFF08\u7DE8\u96C6\u30E2\u30FC\u30C9\uFF09\u3092\u958B\u3044\u3066\u304F\u3060\u3055\u3044\u3002");
       return;
     }
@@ -3376,6 +3431,29 @@ var VoxCraftPlugin = class extends import_obsidian7.Plugin {
       return;
     }
     try {
+      this.transcriptView = null;
+      this.transcriptFile = null;
+      if (mode === "transcribe") {
+        const file = await createAudioMemo(this.app.vault, this.settings.transcribeFolder);
+        const leaf = this.app.workspace.getLeaf(import_obsidian7.Platform.isMobile ? "tab" : "split");
+        await leaf.openFile(file, { state: { mode: "source" } });
+        if (!(leaf.view instanceof import_obsidian7.MarkdownView))
+          throw new Error("\u97F3\u58F0\u30E1\u30E2\u3092\u958B\u3051\u307E\u305B\u3093\u3067\u3057\u305F\u3002");
+        this.transcriptView = leaf.view;
+        this.transcriptFile = file;
+        cm = (_a = leaf.view.editor.cm) != null ? _a : null;
+      }
+      if (!cm)
+        throw new Error("\u30CE\u30FC\u30C8\u306E\u7DE8\u96C6\u753B\u9762\u3092\u958B\u3051\u307E\u305B\u3093\u3067\u3057\u305F\u3002");
+      this.cm = cm;
+      this.chunks = [];
+      this.reconvertTraversal = null;
+      this.canceled = [];
+      this.pendingReconvert = null;
+      this.setPendingRespeak(null);
+      this.suppressJoiner = true;
+      setAnchor(cm, cm.state.selection.main.head);
+      clearDictated(cm);
       const connectedUrl = this.socket.activeUrl;
       const dictionarySetId = connectedUrl ? this.dictionarySetIdFor(connectedUrl) : "default";
       const device = source === "system" ? (connectedUrl ? this.systemDeviceFor(connectedUrl) : "") || void 0 : clientInput == null ? void 0 : clientInput.label;
@@ -3390,9 +3468,9 @@ var VoxCraftPlugin = class extends import_obsidian7.Plugin {
         // 言語は文字起こしにだけ効く。口述は常に日本語（サーバー側でも無視される）。
         mode === "transcribe" ? this.settings.transcribeLanguage : "ja"
       );
-      this.sourceDevice = (_a = started.device) != null ? _a : "";
+      this.sourceDevice = (_b = started.device) != null ? _b : "";
       this.lowLatencyActive = started.lowLatency;
-      this.autoStopSec = (_b = started.autoStopSec) != null ? _b : 0;
+      this.autoStopSec = (_c = started.autoStopSec) != null ? _c : 0;
       this.activeDictionarySetId = started.dictionarySetId;
       this.activeDictionarySetName = started.dictionarySetName;
       this.activeDictionaryRevision = started.dictionaryRevision;
@@ -3421,7 +3499,7 @@ var VoxCraftPlugin = class extends import_obsidian7.Plugin {
         // ループバック入力に至っては、EC/NS/AGC は掛けるだけ音を壊す。
         mode === "transcribe" ? RAW_MIC : DICTATION_MIC,
         16e3,
-        (_c = clientInput == null ? void 0 : clientInput.deviceId) != null ? _c : null
+        (_d = clientInput == null ? void 0 : clientInput.deviceId) != null ? _d : null
       );
       this.recorder.onStalled = () => this.reportStall();
       this.recorder.onGap = (sec) => this.reportGap(sec);
@@ -3437,15 +3515,6 @@ var VoxCraftPlugin = class extends import_obsidian7.Plugin {
         return;
       }
     }
-    this.cm = cm;
-    this.chunks = [];
-    this.reconvertTraversal = null;
-    this.canceled = [];
-    this.pendingReconvert = null;
-    this.setPendingRespeak(null);
-    this.suppressJoiner = true;
-    setAnchor(cm, cm.state.selection.main.head);
-    clearDictated(cm);
     if (mode === "transcribe") {
       if (import_obsidian7.Platform.isMobile && this.settings.keepScreenOn)
         void this.acquireWakeLock();
@@ -3888,6 +3957,8 @@ var VoxCraftPlugin = class extends import_obsidian7.Plugin {
   // 捨てられた音声区間は欠落マーカーとして本文に残し、後から復旧できるようにする。
   handleTranscribeChunk(text, msg) {
     var _a;
+    if (!this.transcriptTargetAvailable())
+      return;
     const start = msg == null ? void 0 : msg.start;
     const end = msg == null ? void 0 : msg.end;
     if ((_a = msg == null ? void 0 : msg.dropped) == null ? void 0 : _a.length) {
@@ -3912,10 +3983,10 @@ var VoxCraftPlugin = class extends import_obsidian7.Plugin {
     if (end !== void 0)
       this.lastAudioEnd = end;
   }
-  // PC音声の速報範囲を、同じ音声を30秒前後まとめて認識した結果へ差し替える。
+  // 速報範囲を、同じ音声を30秒前後まとめて認識した結果へ差し替える。
   // 追記後にユーザーが本文を編集していた場合は、変更を上書きせず補正を見送る。
   handleTranscribeRefinement(text, msg) {
-    if (this.mode !== "transcribe" || !isSystemSource(this.source) || !text)
+    if (this.mode !== "transcribe" || !text || !this.transcriptTargetAvailable())
       return;
     const start = msg.start;
     const end = msg.end;
@@ -4054,6 +4125,8 @@ var VoxCraftPlugin = class extends import_obsidian7.Plugin {
   // アンカー位置に追記する。ユーザーが手動でカーソルを離していれば、
   // その編集位置は動かさず（follow=false）、アンカーにだけ差し込む。
   insertText(text) {
+    if (this.mode === "transcribe" && !this.transcriptTargetAvailable())
+      return;
     const cm = this.cm;
     if (!cm || !cm.dom.isConnected)
       return;
@@ -4294,11 +4367,11 @@ var VoxCraftPlugin = class extends import_obsidian7.Plugin {
     const dictionary = this.activeDictionarySetName ? ` / \u8F9E\u66F8: ${this.activeDictionarySetName}` : "";
     if (isSystemSource(this.source)) {
       const where = this.source === "system-client" ? "\u3053\u306E\u7AEF\u672B" : "\u30B5\u30FC\u30D0\u30FC\u6A5F";
-      const head = this.noAudioWarned ? "\u26A0 \u97F3\u304C\u6765\u3066\u3044\u307E\u305B\u3093" : "\u25CF PC\u97F3\u58F0\u3092\u6587\u5B57\u8D77\u3053\u3057\u4E2D";
+      const head = this.noAudioWarned ? "\u26A0 \u97F3\u304C\u6765\u3066\u3044\u307E\u305B\u3093" : `\u25CF PC\u97F3\u58F0\u3092\u6587\u5B57\u8D77\u3053\u3057\u4E2D${this.lowLatencyActive ? "\uFF08\u901F\u5831\u512A\u5148\uFF09" : ""}`;
       return this.sourceDevice ? `${head}\uFF08${where}: ${this.sourceDevice}\uFF09${dictionary}` : `${head}\uFF08${where}\uFF09${dictionary}`;
     }
     if (this.mode === "transcribe") {
-      return `\u25CF \u6587\u5B57\u8D77\u3053\u3057\u4E2D${this.lowLatencyActive ? "\uFF08\u4F4E\u9045\u5EF6\uFF09" : ""}${dictionary}`;
+      return `\u25CF \u6587\u5B57\u8D77\u3053\u3057\u4E2D${this.lowLatencyActive ? "\uFF08\u901F\u5831\u512A\u5148\uFF09" : ""}${dictionary}`;
     }
     return `\u25CF \u9332\u97F3\u4E2D${dictionary}`;
   }
@@ -5254,6 +5327,17 @@ var VoxCraftPlugin = class extends import_obsidian7.Plugin {
     new DictModal(this.app, url).open();
   }
   // ---- ユーティリティ ----
+  // 同じエディタが別ファイルに再利用されても、手動メモへ流し込まない。
+  transcriptTargetAvailable() {
+    var _a, _b;
+    if (((_a = this.transcriptView) == null ? void 0 : _a.file) === this.transcriptFile && this.transcriptFile && ((_b = this.cm) == null ? void 0 : _b.dom.isConnected) && this.transcriptView.editor.cm === this.cm)
+      return true;
+    if (this.recording) {
+      new import_obsidian7.Notice("VoxCraft: \u97F3\u58F0\u30E1\u30E2\u306E\u7DE8\u96C6\u753B\u9762\u304C\u9589\u3058\u3089\u308C\u305F\u305F\u3081\u505C\u6B62\u3057\u307E\u3059\u3002\u672A\u53CD\u6620\u306E\u97F3\u58F0\u306F\u4FDD\u5B58\u9332\u97F3\u304B\u3089\u5FA9\u65E7\u3067\u304D\u307E\u3059\u3002", 8e3);
+      this.stopRecording();
+    }
+    return false;
+  }
   // アクティブな Markdown エディタの CodeMirror6 ビューを得る。
   getActiveCm() {
     var _a;

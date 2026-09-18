@@ -592,7 +592,7 @@ async def recognize(payload: dict = Body(...)) -> dict:
 SYSTEM_SOURCES = ("system", "system-client")
 
 
-def _build_chunker(mode: str, source: str = "microphone") -> VadChunker:
+def _build_chunker(mode: str, source: str = "microphone", low_latency: bool = False) -> VadChunker:
     """モードに応じた分割器を作る。dictation は config の既定値そのまま。"""
     if mode != "transcribe":
         return VadChunker(
@@ -605,6 +605,16 @@ def _build_chunker(mode: str, source: str = "microphone") -> VadChunker:
         )
     # 以降は文字起こし。エネルギーVADの床を暗騒音に追従させる（口述には掛けない）。
     adaptive = config.adaptive_energy_vad
+    if low_latency:
+        return VadChunker(
+            sample_rate=config.sample_rate,
+            silence_sec=min(config.silence_sec, 0.35),
+            max_chunk_sec=3.0,
+            min_speech_sec=0.1,
+            vad_threshold=config.vad_threshold,
+            speech_pad_sec=max(config.speech_pad_sec, 0.5),
+            adaptive_energy=adaptive,
+        )
     if source in SYSTEM_SOURCES:
         # PC音声は応答コマンドを聞く必要がない。短い息継ぎで細切れにせず、
         # 8〜12秒程度の文脈を速報認識へ渡す。
@@ -639,21 +649,17 @@ def _join_profile(system_mode: bool, low_latency: bool) -> tuple[float, float, f
     （会見では定型句幻覚 15件 → 0件、近接マイクの取材でも本文 -0.2% で認識は
     2.5倍速。config.transcribe_join_sec の注記を参照）。
 
-    low_latency は「目の前の相手と話していて、テキストが早く出てほしい」ときだけ。
-    表示は 8秒のまとまり → 3〜4秒おきになるが、短いチャンクが単体で Whisper に
-    渡る機会が増える。
+    low_latency はマイク・PC音声共通の速報優先。短い区間で表示し、
+    精度は長い文脈を使う後追い補正で補う。
     """
+    if low_latency:
+        # 速報は短い区間で先に出し、長い文脈は後追い補正へ渡す。
+        return (2.0, 0.6, 1.0)
     if system_mode:
         return (
             config.system_join_sec,
             config.system_join_hold_sec,
             config.system_join_break_sec,
-        )
-    if low_latency:
-        return (
-            config.nearby_join_sec,
-            config.nearby_join_hold_sec,
-            config.nearby_join_break_sec,
         )
     return (
         config.transcribe_join_sec,
@@ -718,6 +724,7 @@ async def ws_endpoint(ws: WebSocket) -> None:
     dictionary_snapshot: DictionarySnapshot | None = None
     session: SessionAudio | None = None
     source = "microphone"
+    low_latency = False
     system_capture: WasapiLoopbackCapture | None = None
     system_audio_queue: asyncio.Queue | None = None
     system_consumer_task: asyncio.Task | None = None
@@ -1052,14 +1059,22 @@ async def ws_endpoint(ws: WebSocket) -> None:
     # 直列に await すると、認識中（数秒）は ws.receive() が呼ばれず音声が溜まり、
     # 終わった瞬間にまとめて流れ込む＝結果が塊で出る。キューにすれば受信は止まらない。
     # 認識自体はモデルのロックで直列化されるため、ワーカーは1本で足りる（順序も保たれる）。
-    queue: asyncio.Queue = asyncio.Queue()
+    queue: asyncio.PriorityQueue = asyncio.PriorityQueue()
+    queue_serial = 0
+
+    def queue_job(item, *, refinement: bool = False) -> None:
+        nonlocal queue_serial
+        queue_serial += 1
+        # 待機中の補正より速報を先に処理する。同種のジョブは入力順を維持。
+        # 実行中のモデル呼び出しは中断しない。
+        queue.put_nowait((1 if refinement else 0, queue_serial, item))
 
     def schedule_refinement(*, flush: bool = False) -> None:
         """補正範囲の音声をリングバッファからコピーして認識キューへ積む。"""
         if (
             not config.system_refine_enabled
             or mode != "transcribe"
-            or source not in SYSTEM_SOURCES
+            or (source not in SYSTEM_SOURCES and not low_latency)
             or session is None
             or dictionary_snapshot is None
         ):
@@ -1079,25 +1094,25 @@ async def ws_endpoint(ws: WebSocket) -> None:
                 f"{span.end / config.sample_rate:.1f}秒"
             )
             return
-        queue.put_nowait({
+        queue_job({
             "kind": "refinement",
             "audio": audio,
             "range": span,
             "session": session.session_id,
             "dictionary": dictionary_snapshot,
-        })
+        }, refinement=True)
 
     def note_provisional_delivery(end: int, recovery: bool) -> None:
         """クライアントが置換可能になった速報範囲だけを補正対象へ進める。"""
         nonlocal refinement_delivered_end
-        if recovery or mode != "transcribe" or source not in SYSTEM_SOURCES:
+        if recovery or mode != "transcribe" or (source not in SYSTEM_SOURCES and not low_latency):
             return
         refinement_delivered_end = max(refinement_delivered_end, end)
         schedule_refinement()
 
     async def worker() -> None:
         while True:
-            item = await queue.get()
+            _, _, item = await queue.get()
             try:
                 if item is None:
                     return
@@ -1124,7 +1139,7 @@ async def ws_endpoint(ws: WebSocket) -> None:
         if dictionary_snapshot is None:
             raise RuntimeError("辞書スナップショットがありません")
         for c in chunks:
-            queue.put_nowait((
+            queue_job((
                 c.audio, c.reason, c.start, c.end, c.pause, False, None,
                 dictionary_snapshot,
             ))
@@ -1132,7 +1147,7 @@ async def ws_endpoint(ws: WebSocket) -> None:
     def put_recovery(audio: np.ndarray, start: int, end: int, evidence: SpeechEvidence) -> None:
         if dictionary_snapshot is None:
             raise RuntimeError("辞書スナップショットがありません")
-        queue.put_nowait((
+        queue_job((
             audio, "auto_recovery", start, end, None, True, evidence,
             dictionary_snapshot,
         ))
@@ -1359,6 +1374,7 @@ async def ws_endpoint(ws: WebSocket) -> None:
         nonlocal refinement_delivered_end, audio_ring, last_source_chunk_end
         nonlocal suppressor, denoise_reported
         nonlocal system_device_label
+        nonlocal low_latency
 
         requested_dictionary_set = cmd.get("dictionarySetId", "default")
         if not isinstance(requested_dictionary_set, str) or not requested_dictionary_set:
@@ -1417,14 +1433,12 @@ async def ws_endpoint(ws: WebSocket) -> None:
                 "fatal": True,
             }))
             return
-        chunker = _build_chunker(mode, source)
-        # 対面インタビュー（低遅延）。マイク入力の文字起こしにだけ効く。
-        # PC音声はもともと長い連結を使っているので指定は無視する。
+        # マイク・PC音声とも、速報優先時は短く切って後から補正する。
         low_latency = (
             bool(cmd.get("lowLatency"))
             and mode == "transcribe"
-            and source not in SYSTEM_SOURCES
         )
+        chunker = _build_chunker(mode, source, low_latency)
         if mode == "transcribe":
             # 取材の言語。既定 ja ＝ 従来の挙動。en は英語のみの話者、
             # auto は逐次通訳のようにチャンクごとに入れ替わる場合。
@@ -1435,6 +1449,8 @@ async def ws_endpoint(ws: WebSocket) -> None:
                 else "ja"
             )
             opts = AsrOptions.transcription()
+            if low_latency:
+                opts = replace(opts, beam_size=1)
             # 前のセッションの言語を持ち越さない。
             last_chunk_language = config.language
             if transcribe_language != "auto":
@@ -1453,8 +1469,8 @@ async def ws_endpoint(ws: WebSocket) -> None:
             )
             if low_latency:
                 print(
-                    f"[VoxCraft] 低遅延（対面）: 連結 {join_sec:.0f}秒 / "
-                    f"待ち {join_hold_sec:.0f}秒 / 息継ぎ上限 {join_break_sec:.0f}秒"
+                    f"[VoxCraft] 速報優先: 連結 {join_sec:g}秒 / "
+                    f"待ち {join_hold_sec:g}秒 / 息継ぎ上限 {join_break_sec:g}秒"
                 )
             breaker = ParagraphBreaker(
                 min_chars=config.paragraph_chars,
