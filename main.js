@@ -1500,6 +1500,10 @@ var DEFAULT_SETTINGS = {
   transcribeLanguage: "auto",
   transcribeLowLatency: true,
   offlineMode: false,
+  localServerDir: "",
+  nemotronModelDir: "",
+  localWhisperModel: "",
+  streamPreview: true,
   transcribeFolder: "\u97F3\u58F0\u30E1\u30E2",
   stripJaAlnumSpace: true,
   symbolDictation: true,
@@ -1692,6 +1696,37 @@ var VoxCraftSettingTab = class extends import_obsidian3.PluginSettingTab {
       this.plugin.settings.offlineMode = v;
       await this.plugin.saveSettings();
     }));
+    containerEl.createEl("h3", { text: "\u30ED\u30FC\u30AB\u30EB\u30B5\u30FC\u30D0\u30FC\uFF08\u3053\u306EPC\u3067\u8D77\u52D5\uFF09" });
+    containerEl.createEl("p", {
+      text: "\u30B5\u30FC\u30D0\u30FC\u3092\u624B\u52D5\u3067\u8D77\u52D5\u3059\u308B\u4EE3\u308F\u308A\u306B\u3001\u30D7\u30E9\u30B0\u30A4\u30F3\u304B\u3089 server/control.ps1 \u3092\u547C\u3093\u3067\u8D77\u52D5\u30FB\u505C\u6B62\u3067\u304D\u307E\u3059\u3002\u30B5\u30FC\u30D0\u30FC\u30D5\u30A9\u30EB\u30C0\u306B\u306F Python 3.12 \u306E .venv \u304C\u5FC5\u8981\u3067\u3059\uFF08autostart.cmd \u304C\u305D\u308C\u3092\u4F7F\u3044\u307E\u3059\uFF09\u3002\u8D77\u52D5\u6642\u306B\u3053\u3053\u3067\u6307\u5B9A\u3057\u305F\u74B0\u5883\u5909\u6570\uFF08\u30AA\u30D5\u30E9\u30A4\u30F3/\u901F\u5831\u30D7\u30EC\u30D3\u30E5\u30FC/\u30E2\u30C7\u30EB\uFF09\u304C\u6E21\u308A\u307E\u3059\u3002\u9332\u97F3\u4E2D\u306F\u505C\u6B62\u3067\u304D\u307E\u305B\u3093\u3002",
+      cls: "setting-item-description"
+    });
+    new import_obsidian3.Setting(containerEl).setName("\u30B5\u30FC\u30D0\u30FC\u30D5\u30A9\u30EB\u30C0").setDesc("server \u30D5\u30A9\u30EB\u30C0\u306E\u7D76\u5BFE\u30D1\u30B9\uFF08control.ps1 \u304C\u3042\u308B\u5834\u6240\uFF09\u3002\u4F8B: C:\\Users\\you\\voxcraft\\server").addText((t) => {
+      t.inputEl.setAttribute("aria-label", "\u30B5\u30FC\u30D0\u30FC\u30D5\u30A9\u30EB\u30C0\u306E\u7D76\u5BFE\u30D1\u30B9");
+      t.setPlaceholder("C:\\...\\voxcraft\\server").setValue(this.plugin.settings.localServerDir).onChange(async (v) => {
+        this.plugin.settings.localServerDir = v.trim();
+        await this.plugin.saveSettings();
+      });
+    });
+    new import_obsidian3.Setting(containerEl).setName("Nemotron \u30E2\u30C7\u30EB\u30D5\u30A9\u30EB\u30C0").setDesc("encoder.int8.onnx \u7B49\u304C\u3042\u308B\u30D5\u30A9\u30EB\u30C0\u306E\u7D76\u5BFE\u30D1\u30B9\u3002\u88DC\u6B63\u3092 Nemotron \u306B\u3059\u308B\u5834\u5408\uFF08VOXCRAFT_REFINER=nemotron\uFF09\u306F\u30B5\u30FC\u30D0\u30FC\u5074\u306E\u74B0\u5883\u5909\u6570\u3082\u5FC5\u8981\u3067\u3059\u3002").addText((t) => {
+      t.inputEl.setAttribute("aria-label", "Nemotron \u30E2\u30C7\u30EB\u30D5\u30A9\u30EB\u30C0\u306E\u7D76\u5BFE\u30D1\u30B9");
+      t.setPlaceholder("C:\\...\\dena-ja-dialogue-560ms-int8").setValue(this.plugin.settings.nemotronModelDir).onChange(async (v) => {
+        this.plugin.settings.nemotronModelDir = v.trim();
+        await this.plugin.saveSettings();
+      });
+    });
+    new import_obsidian3.Setting(containerEl).setName("Whisper \u30E2\u30C7\u30EB\uFF08\u8D77\u52D5\u6642\uFF09").setDesc("\u7A7A\u306A\u3089\u30B5\u30FC\u30D0\u30FC\u5074\u306E\u65E2\u5B9A\u3002\u3053\u306EPC\u904B\u7528\u3067\u306F small \u63A8\u5968\uFF08\u53E3\u8FF0\u30FB\u88DC\u6B63\u306E\u4E21\u65B9\u306B small \u304C\u5165\u308A\u307E\u3059\uFF09\u3002").addText((t) => {
+      t.inputEl.setAttribute("aria-label", "Whisper \u30E2\u30C7\u30EB\u540D");
+      t.setPlaceholder("small").setValue(this.plugin.settings.localWhisperModel).onChange(async (v) => {
+        this.plugin.settings.localWhisperModel = v.trim();
+        await this.plugin.saveSettings();
+      });
+    });
+    new import_obsidian3.Setting(containerEl).setName("\u901F\u5831\u30D7\u30EC\u30D3\u30E5\u30FC\u3092\u6709\u52B9\u306B\u3057\u3066\u8D77\u52D5").setDesc("\u30D7\u30E9\u30B0\u30A4\u30F3\u304B\u3089\u8D77\u52D5\u3059\u308B\u3068\u304D\u306B VOXCRAFT_STREAM_PREVIEW=1 \u3092\u6E21\u3057\u307E\u3059\u3002").addToggle((t) => t.setValue(this.plugin.settings.streamPreview).onChange(async (v) => {
+      this.plugin.settings.streamPreview = v;
+      await this.plugin.saveSettings();
+    }));
+    new import_obsidian3.Setting(containerEl).setName("\u30ED\u30FC\u30AB\u30EB\u30B5\u30FC\u30D0\u30FC").setDesc("control.ps1 \u3092\u5B9F\u884C\u3057\u307E\u3059\u3002\u8D77\u52D5\u306F\u30E2\u30C7\u30EB\u306E\u30ED\u30FC\u30C9\u5B8C\u4E86\u307E\u3067\u6570\u5341\u79D2\u304B\u304B\u308B\u5834\u5408\u304C\u3042\u308A\u307E\u3059\u3002").addButton((b) => b.setButtonText("\u8D77\u52D5").onClick(() => void this.plugin.controlLocalServer("start"))).addButton((b) => b.setButtonText("\u518D\u8D77\u52D5").onClick(() => void this.plugin.controlLocalServer("restart"))).addButton((b) => b.setButtonText("\u505C\u6B62").setWarning().onClick(() => void this.plugin.controlLocalServer("stop")));
     containerEl.createEl("h3", { text: "\u63A5\u7D9A\u5148\u306E\u5019\u88DC\uFF08\u30A8\u30F3\u30C9\u30DD\u30A4\u30F3\u30C8\uFF09" });
     containerEl.createEl("p", {
       text: "\u8A8D\u8B58\u30B5\u30FC\u30D0\u30FC\uFF08\u81EA\u5B85PC\uFF09\u306E\u30A2\u30C9\u30EC\u30B9\u3092\u5019\u88DC\u3068\u3057\u3066\u767B\u9332\u3059\u308B\u3002\u4F8B: \u81EA\u5B85LAN = ws://192.168.x.x:8760/ws\u3001Tailscale = ws://100.x.x.x:8760/ws\u3001\u3053\u306EPC\u81EA\u8EAB = ws://localhost:8760/ws\u3002",
@@ -3387,6 +3422,21 @@ var VoxCraftPlugin = class extends import_obsidian8.Plugin {
       callback: () => void this.toggleStreamPane()
     });
     this.addCommand({
+      id: "local-server-start",
+      name: "\u30ED\u30FC\u30AB\u30EB\u30B5\u30FC\u30D0\u30FC\u3092\u8D77\u52D5",
+      callback: () => void this.controlLocalServer("start")
+    });
+    this.addCommand({
+      id: "local-server-restart",
+      name: "\u30ED\u30FC\u30AB\u30EB\u30B5\u30FC\u30D0\u30FC\u3092\u518D\u8D77\u52D5",
+      callback: () => void this.controlLocalServer("restart")
+    });
+    this.addCommand({
+      id: "local-server-stop",
+      name: "\u30ED\u30FC\u30AB\u30EB\u30B5\u30FC\u30D0\u30FC\u3092\u505C\u6B62",
+      callback: () => void this.controlLocalServer("stop")
+    });
+    this.addCommand({
       id: "toggle-recording",
       name: "\u97F3\u58F0\u5165\u529B\u306E\u958B\u59CB/\u505C\u6B62",
       icon: "mic",
@@ -3584,6 +3634,11 @@ var VoxCraftPlugin = class extends import_obsidian8.Plugin {
       this.refinementCoverageWarningShown = false;
     }
     this.stopping = false;
+    if (!await this.ensureLocalServer(urls)) {
+      this.starting = false;
+      this.setStatus("\u505C\u6B62\u4E2D");
+      return;
+    }
     this.setStatus(urls.length > 1 ? "\u63A5\u7D9A\u4E2D\u2026\uFF08\u3064\u306A\u304C\u308B\u65B9\u3092\u9078\u629E\uFF09" : "\u63A5\u7D9A\u4E2D\u2026");
     this.socket = new AsrSocket(urls, this.buildSocketHandlers());
     try {
@@ -5576,6 +5631,135 @@ var VoxCraftPlugin = class extends import_obsidian8.Plugin {
       return;
     await leaf.setViewState({ type: STREAM_VIEW_TYPE, active: true });
     await this.app.workspace.revealLeaf(leaf);
+  }
+  /**
+   * ローカルサーバー（このPC）を server/control.ps1 経由で起動・停止する。
+   *
+   * サーバー API に制御エンドポイントは足さない（認証なしで 0.0.0.0 に聞くため）。
+   * 子プロセス実行はデスクトップ(Windows)のみ。require はこのメソッドの中に
+   * 閉じ込める（モバイルでプラグイン読み込み時に壊れないように）。
+   * 停止の安全性（PIDとコマンドラインの検証）は control.ps1 側の既存実装に任せる。
+   */
+  async controlLocalServer(action) {
+    await this.runLocalServerControl(action, true);
+  }
+  /** control.ps1 を実行し、成功したかを返す（自動起動からも使う共通部）。 */
+  async runLocalServerControl(action, notify) {
+    var _a, _b;
+    const actionLabel = action === "start" ? "\u8D77\u52D5" : action === "stop" ? "\u505C\u6B62" : "\u518D\u8D77\u52D5";
+    const fail = (message) => {
+      if (notify)
+        new import_obsidian8.Notice(message);
+      return false;
+    };
+    if (!import_obsidian8.Platform.isDesktop || !/win/i.test(navigator.platform)) {
+      return fail("VoxCraft: \u30ED\u30FC\u30AB\u30EB\u30B5\u30FC\u30D0\u30FC\u5236\u5FA1\u306F\u30C7\u30B9\u30AF\u30C8\u30C3\u30D7\u7248Windows\u306E\u307F\u3067\u3059\u3002");
+    }
+    if (action !== "start" && this.recording) {
+      return fail("VoxCraft: \u9332\u97F3\u4E2D\u306F\u30ED\u30FC\u30AB\u30EB\u30B5\u30FC\u30D0\u30FC\u3092\u505C\u6B62\u3067\u304D\u307E\u305B\u3093\u3002");
+    }
+    const dir = this.settings.localServerDir.trim();
+    if (!dir) {
+      return fail("VoxCraft: \u8A2D\u5B9A\u3067\u30B5\u30FC\u30D0\u30FC\u30D5\u30A9\u30EB\u30C0\u3092\u6307\u5B9A\u3057\u3066\u304F\u3060\u3055\u3044\u3002");
+    }
+    const nodeRequire = window.require;
+    if (!nodeRequire) {
+      return fail("VoxCraft: \u3053\u306E\u74B0\u5883\u3067\u306F\u5B50\u30D7\u30ED\u30BB\u30B9\u3092\u5B9F\u884C\u3067\u304D\u307E\u305B\u3093\u3002");
+    }
+    const { execFile } = nodeRequire("child_process");
+    const fs = nodeRequire("fs");
+    const controlPs1 = `${dir.replace(/\\+$/, "")}\\control.ps1`;
+    if (!fs.existsSync(controlPs1)) {
+      return fail(`VoxCraft: control.ps1 \u304C\u898B\u3064\u304B\u308A\u307E\u305B\u3093:
+${controlPs1}`);
+    }
+    const baseEnv = (_b = (_a = globalThis.process) == null ? void 0 : _a.env) != null ? _b : {};
+    const env = { ...baseEnv };
+    env.VOXCRAFT_OFFLINE = this.settings.offlineMode ? "1" : "0";
+    env.VOXCRAFT_STREAM_PREVIEW = this.settings.streamPreview ? "1" : "0";
+    if (this.settings.nemotronModelDir.trim()) {
+      env.VOXCRAFT_NEMOTRON_MODEL_DIR = this.settings.nemotronModelDir.trim();
+    }
+    if (this.settings.localWhisperModel.trim()) {
+      env.VOXCRAFT_MODEL = this.settings.localWhisperModel.trim();
+      env.VOXCRAFT_TRANSCRIBE_MODEL = this.settings.localWhisperModel.trim();
+    }
+    this.setStatus(`\u30ED\u30FC\u30AB\u30EB\u30B5\u30FC\u30D0\u30FC\u3092${actionLabel}\u4E2D\u2026`);
+    return await new Promise((resolve) => {
+      execFile(
+        "powershell.exe",
+        ["-NoProfile", "-ExecutionPolicy", "Bypass", "-File", controlPs1, action],
+        { env, timeout: 18e4, windowsHide: true, maxBuffer: 1024 * 1024 },
+        (err, stdout, stderr) => {
+          var _a2;
+          this.setStatus(this.idleStatus());
+          const tail = (_a2 = [stdout, stderr].filter(Boolean).join("\n").trim().split("\n").pop()) != null ? _a2 : "";
+          if (err) {
+            if (notify) {
+              new import_obsidian8.Notice(`VoxCraft: \u30ED\u30FC\u30AB\u30EB\u30B5\u30FC\u30D0\u30FC${actionLabel}\u306B\u5931\u6557\u3057\u307E\u3057\u305F\u3002${tail}`, 15e3);
+            }
+            resolve(false);
+          } else {
+            if (notify) {
+              new import_obsidian8.Notice(`VoxCraft: \u30ED\u30FC\u30AB\u30EB\u30B5\u30FC\u30D0\u30FC\u3092${actionLabel}\u3057\u307E\u3057\u305F\u3002${tail}`);
+            }
+            resolve(true);
+          }
+        }
+      );
+    });
+  }
+  /**
+   * 録音開始前にローカルサーバーの用意をする（自動起動の差し込み口）。
+   *
+   * 対象は「接続先が localhost で、サーバーフォルダが設定済み」のときだけ。
+   * リモート運用では何もしない（従来どおり）。既に起動していれば即座に返り、
+   * 起動していないときだけ control.ps1 で起こして /health の ready を最大120秒待つ
+   * （初回はモデル読み込みで数十秒かかる）。戻り値は「開始を続けてよいか」。
+   */
+  async ensureLocalServer(urls) {
+    if (!import_obsidian8.Platform.isDesktop || !/win/i.test(navigator.platform))
+      return true;
+    if (!this.settings.localServerDir.trim())
+      return true;
+    const local = urls.filter((u) => {
+      try {
+        const host = new URL(u).hostname;
+        return host === "localhost" || host === "127.0.0.1" || host === "::1";
+      } catch (e) {
+        return false;
+      }
+    });
+    if (local.length === 0)
+      return true;
+    const url = local[0];
+    if (await this.waitForLocalHealth(url, 3e3))
+      return true;
+    this.setStatus("\u30ED\u30FC\u30AB\u30EB\u30B5\u30FC\u30D0\u30FC\u3092\u8D77\u52D5\u4E2D\u2026\uFF08\u521D\u56DE\u306F\u30E2\u30C7\u30EB\u306E\u8AAD\u307F\u8FBC\u307F\u3067\u6570\u5341\u79D2\u304B\u304B\u308A\u307E\u3059\uFF09");
+    const started = await this.runLocalServerControl("start", false);
+    if (!started) {
+      new import_obsidian8.Notice("VoxCraft: \u30ED\u30FC\u30AB\u30EB\u30B5\u30FC\u30D0\u30FC\u306E\u8D77\u52D5\u306B\u5931\u6557\u3057\u307E\u3057\u305F\u3002\u8A2D\u5B9A\u306E\u30B5\u30FC\u30D0\u30FC\u30D5\u30A9\u30EB\u30C0\u3068 .venv\uFF08Python 3.12\uFF09\u3092\u78BA\u8A8D\u3057\u3066\u304F\u3060\u3055\u3044\u3002", 15e3);
+      return false;
+    }
+    if (!await this.waitForLocalHealth(url, 12e4)) {
+      new import_obsidian8.Notice("VoxCraft: \u30ED\u30FC\u30AB\u30EB\u30B5\u30FC\u30D0\u30FC\u306E\u8D77\u52D5\u304C\u30BF\u30A4\u30E0\u30A2\u30A6\u30C8\u3057\u307E\u3057\u305F\u3002\u30B5\u30FC\u30D0\u30FC\u306E\u30ED\u30B0\uFF08server/server.log\uFF09\u3092\u78BA\u8A8D\u3057\u3066\u304F\u3060\u3055\u3044\u3002", 15e3);
+      return false;
+    }
+    new import_obsidian8.Notice("VoxCraft: \u30ED\u30FC\u30AB\u30EB\u30B5\u30FC\u30D0\u30FC\u304C\u8D77\u52D5\u3057\u307E\u3057\u305F\u3002");
+    return true;
+  }
+  async waitForLocalHealth(url, timeoutMs) {
+    const deadline = Date.now() + timeoutMs;
+    while (Date.now() < deadline) {
+      try {
+        const health = await fetchHealth(url);
+        if (health.ready !== false)
+          return true;
+      } catch (e) {
+      }
+      await new Promise((r) => setTimeout(r, 1500));
+    }
+    return false;
   }
   async toggleStreamPane() {
     const existing = this.app.workspace.getLeavesOfType(STREAM_VIEW_TYPE);

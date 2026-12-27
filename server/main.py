@@ -1240,6 +1240,7 @@ async def ws_endpoint(ws: WebSocket) -> None:
             lang = (transcribe_language if transcribe_language in ("ja", "en")
                     else config.language)
             await asyncio.to_thread(streamer.begin, lang)
+            print(f"[VoxCraft] ストリーミング速報を開始（language={lang}）")
             while True:
                 pcm = await preview_queue.get()
                 buf = np.concatenate([buf, pcm]) if buf.size else pcm
@@ -1269,10 +1270,13 @@ async def ws_endpoint(ws: WebSocket) -> None:
             return
         audio_ring.append(pcm)
         # 速報プレビューへも同じ音声を分岐する（文字起こし・有効時のみ）。
+        # コンシューマはセッションで1回だけ起こす。失敗して終了したタスクを
+        # 再生成すると、モデルロードの繰り返しでCPUを食い合って本文認識まで遅くなる
+        # （実害として確認済みのため、done でも再起動しない）。
         if config.stream_preview and mode == "transcribe":
             if preview_queue is None:
                 preview_queue = asyncio.Queue(maxsize=400)
-            if preview_task is None or preview_task.done():
+            if preview_task is None:
                 preview_task = asyncio.create_task(preview_consumer())
             try:
                 preview_queue.put_nowait(pcm.copy())

@@ -19,6 +19,10 @@ export interface VoxCraftSettings {
     transcribeLanguage: TranscribeLanguage; // 文字起こしの言語。口述には効かない
     transcribeLowLatency: boolean;
     offlineMode: boolean; // 完全オフライン。再変換(Google CGI)を使わない
+    localServerDir: string; // このPCのサーバーフォルダ（control.ps1 がある場所）
+    nemotronModelDir: string; // Nemotron モデルフォルダの絶対パス（空=未使用）
+    localWhisperModel: string; // プラグイン起動時に渡すWhisperモデル（空=サーバー側既定）
+    streamPreview: boolean; // プラグイン起動時に速報プレビューを有効にするか
     transcribeFolder: string;
     stripJaAlnumSpace: boolean; // 日本語と英数字の間の半角スペース除去
     symbolDictation: boolean;   // 「まる」等の記号読み上げ
@@ -45,6 +49,10 @@ export const DEFAULT_SETTINGS: VoxCraftSettings = {
     transcribeLanguage: "auto",
     transcribeLowLatency: true,
     offlineMode: false,
+    localServerDir: "",
+    nemotronModelDir: "",
+    localWhisperModel: "",
+    streamPreview: true,
     transcribeFolder: "音声メモ",
     stripJaAlnumSpace: true,
     symbolDictation: true,
@@ -289,6 +297,66 @@ export class VoxCraftSettingTab extends PluginSettingTab {
                 this.plugin.settings.offlineMode = v;
                 await this.plugin.saveSettings();
             }));
+
+        // ---- ローカルサーバーの起動・停止（デスクトップのみ） ----
+        containerEl.createEl("h3", { text: "ローカルサーバー（このPCで起動）" });
+        containerEl.createEl("p", {
+            text:
+                "サーバーを手動で起動する代わりに、プラグインから server/control.ps1 を呼んで起動・停止できます。" +
+                "サーバーフォルダには Python 3.12 の .venv が必要です（autostart.cmd がそれを使います）。" +
+                "起動時にここで指定した環境変数（オフライン/速報プレビュー/モデル）が渡ります。" +
+                "録音中は停止できません。",
+            cls: "setting-item-description",
+        });
+        new Setting(containerEl)
+            .setName("サーバーフォルダ")
+            .setDesc("server フォルダの絶対パス（control.ps1 がある場所）。例: C:\\Users\\you\\voxcraft\\server")
+            .addText((t) => {
+                t.inputEl.setAttribute("aria-label", "サーバーフォルダの絶対パス");
+                t.setPlaceholder("C:\\...\\voxcraft\\server")
+                    .setValue(this.plugin.settings.localServerDir)
+                    .onChange(async (v) => {
+                        this.plugin.settings.localServerDir = v.trim();
+                        await this.plugin.saveSettings();
+                    });
+            });
+        new Setting(containerEl)
+            .setName("Nemotron モデルフォルダ")
+            .setDesc("encoder.int8.onnx 等があるフォルダの絶対パス。補正を Nemotron にする場合（VOXCRAFT_REFINER=nemotron）はサーバー側の環境変数も必要です。")
+            .addText((t) => {
+                t.inputEl.setAttribute("aria-label", "Nemotron モデルフォルダの絶対パス");
+                t.setPlaceholder("C:\\...\\dena-ja-dialogue-560ms-int8")
+                    .setValue(this.plugin.settings.nemotronModelDir)
+                    .onChange(async (v) => {
+                        this.plugin.settings.nemotronModelDir = v.trim();
+                        await this.plugin.saveSettings();
+                    });
+            });
+        new Setting(containerEl)
+            .setName("Whisper モデル（起動時）")
+            .setDesc("空ならサーバー側の既定。このPC運用では small 推奨（口述・補正の両方に small が入ります）。")
+            .addText((t) => {
+                t.inputEl.setAttribute("aria-label", "Whisper モデル名");
+                t.setPlaceholder("small")
+                    .setValue(this.plugin.settings.localWhisperModel)
+                    .onChange(async (v) => {
+                        this.plugin.settings.localWhisperModel = v.trim();
+                        await this.plugin.saveSettings();
+                    });
+            });
+        new Setting(containerEl)
+            .setName("速報プレビューを有効にして起動")
+            .setDesc("プラグインから起動するときに VOXCRAFT_STREAM_PREVIEW=1 を渡します。")
+            .addToggle((t) => t.setValue(this.plugin.settings.streamPreview).onChange(async (v) => {
+                this.plugin.settings.streamPreview = v;
+                await this.plugin.saveSettings();
+            }));
+        new Setting(containerEl)
+            .setName("ローカルサーバー")
+            .setDesc("control.ps1 を実行します。起動はモデルのロード完了まで数十秒かかる場合があります。")
+            .addButton((b) => b.setButtonText("起動").onClick(() => void this.plugin.controlLocalServer("start")))
+            .addButton((b) => b.setButtonText("再起動").onClick(() => void this.plugin.controlLocalServer("restart")))
+            .addButton((b) => b.setButtonText("停止").setWarning().onClick(() => void this.plugin.controlLocalServer("stop")));
 
         // ---- エンドポイント一覧の編集 ----
         containerEl.createEl("h3", { text: "接続先の候補（エンドポイント）" });

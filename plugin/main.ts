@@ -25,6 +25,7 @@ import {
     DictModal,
     DictionarySetModal,
     fetchDictionaryCatalog,
+    fetchHealth,
     fetchSetReplacements,
     fetchReconvert,
     QuickAddDictionaryModal,
@@ -269,6 +270,21 @@ export default class VoxCraftPlugin extends Plugin {
             name: "速報ペインを開く/閉じる",
             callback: () => void this.toggleStreamPane(),
         });
+        this.addCommand({
+            id: "local-server-start",
+            name: "ローカルサーバーを起動",
+            callback: () => void this.controlLocalServer("start"),
+        });
+        this.addCommand({
+            id: "local-server-restart",
+            name: "ローカルサーバーを再起動",
+            callback: () => void this.controlLocalServer("restart"),
+        });
+        this.addCommand({
+            id: "local-server-stop",
+            name: "ローカルサーバーを停止",
+            callback: () => void this.controlLocalServer("stop"),
+        });
 
         // icon は主にモバイルのツールバー用。未指定だと「?」で並ぶ。
         this.addCommand({
@@ -474,6 +490,13 @@ export default class VoxCraftPlugin extends Plugin {
             this.refinementCoverageWarningShown = false;
         }
         this.stopping = false;
+        // ローカル運用（localhost接続先＋サーバーフォルダ設定済み）では、サーバーが
+        // 居なければ control.ps1 で起こしてから接続する。リモート運用では何もしない。
+        if (!(await this.ensureLocalServer(urls))) {
+            this.starting = false;
+            this.setStatus("停止中");
+            return;
+        }
         this.setStatus(urls.length > 1 ? "接続中…（つながる方を選択）" : "接続中…");
         this.socket = new AsrSocket(urls, this.buildSocketHandlers());
 
@@ -2710,6 +2733,137 @@ export default class VoxCraftPlugin extends Plugin {
         if (!leaf) return;
         await leaf.setViewState({ type: STREAM_VIEW_TYPE, active: true });
         await this.app.workspace.revealLeaf(leaf);
+    }
+
+    /**
+     * ローカルサーバー（このPC）を server/control.ps1 経由で起動・停止する。
+     *
+     * サーバー API に制御エンドポイントは足さない（認証なしで 0.0.0.0 に聞くため）。
+     * 子プロセス実行はデスクトップ(Windows)のみ。require はこのメソッドの中に
+     * 閉じ込める（モバイルでプラグイン読み込み時に壊れないように）。
+     * 停止の安全性（PIDとコマンドラインの検証）は control.ps1 側の既存実装に任せる。
+     */
+    async controlLocalServer(action: "start" | "stop" | "restart"): Promise<void> {
+        await this.runLocalServerControl(action, true);
+    }
+
+    /** control.ps1 を実行し、成功したかを返す（自動起動からも使う共通部）。 */
+    private async runLocalServerControl(
+        action: "start" | "stop" | "restart", notify: boolean,
+    ): Promise<boolean> {
+        const actionLabel = action === "start" ? "起動" : action === "stop" ? "停止" : "再起動";
+        const fail = (message: string): boolean => {
+            if (notify) new Notice(message);
+            return false;
+        };
+        if (!Platform.isDesktop || !/win/i.test(navigator.platform)) {
+            return fail("VoxCraft: ローカルサーバー制御はデスクトップ版Windowsのみです。");
+        }
+        if (action !== "start" && this.recording) {
+            return fail("VoxCraft: 録音中はローカルサーバーを停止できません。");
+        }
+        const dir = this.settings.localServerDir.trim();
+        if (!dir) {
+            return fail("VoxCraft: 設定でサーバーフォルダを指定してください。");
+        }
+        const nodeRequire = (window as unknown as { require?: (id: string) => unknown }).require;
+        if (!nodeRequire) {
+            return fail("VoxCraft: この環境では子プロセスを実行できません。");
+        }
+        const { execFile } = nodeRequire("child_process") as {
+            execFile: (file: string, args: string[], opts: Record<string, unknown>,
+                       cb: (err: unknown, stdout: string, stderr: string) => void) => void;
+        };
+        const fs = nodeRequire("fs") as { existsSync: (p: string) => boolean };
+        const controlPs1 = `${dir.replace(/\\+$/, "")}\\control.ps1`;
+        if (!fs.existsSync(controlPs1)) {
+            return fail(`VoxCraft: control.ps1 が見つかりません:\n${controlPs1}`);
+        }
+        const baseEnv = ((globalThis as unknown as { process?: { env?: Record<string, string> } })
+            .process?.env) ?? {};
+        const env: Record<string, string> = { ...baseEnv };
+        env.VOXCRAFT_OFFLINE = this.settings.offlineMode ? "1" : "0";
+        env.VOXCRAFT_STREAM_PREVIEW = this.settings.streamPreview ? "1" : "0";
+        if (this.settings.nemotronModelDir.trim()) {
+            env.VOXCRAFT_NEMOTRON_MODEL_DIR = this.settings.nemotronModelDir.trim();
+        }
+        if (this.settings.localWhisperModel.trim()) {
+            env.VOXCRAFT_MODEL = this.settings.localWhisperModel.trim();
+            env.VOXCRAFT_TRANSCRIBE_MODEL = this.settings.localWhisperModel.trim();
+        }
+        this.setStatus(`ローカルサーバーを${actionLabel}中…`);
+        return await new Promise<boolean>((resolve) => {
+            execFile(
+                "powershell.exe",
+                ["-NoProfile", "-ExecutionPolicy", "Bypass", "-File", controlPs1, action],
+                { env, timeout: 180000, windowsHide: true, maxBuffer: 1024 * 1024 },
+                (err, stdout, stderr) => {
+                    this.setStatus(this.idleStatus());
+                    const tail = [stdout, stderr].filter(Boolean).join("\n").trim().split("\n").pop() ?? "";
+                    if (err) {
+                        if (notify) {
+                            new Notice(`VoxCraft: ローカルサーバー${actionLabel}に失敗しました。${tail}`, 15000);
+                        }
+                        resolve(false);
+                    } else {
+                        if (notify) {
+                            new Notice(`VoxCraft: ローカルサーバーを${actionLabel}しました。${tail}`);
+                        }
+                        resolve(true);
+                    }
+                },
+            );
+        });
+    }
+
+    /**
+     * 録音開始前にローカルサーバーの用意をする（自動起動の差し込み口）。
+     *
+     * 対象は「接続先が localhost で、サーバーフォルダが設定済み」のときだけ。
+     * リモート運用では何もしない（従来どおり）。既に起動していれば即座に返り、
+     * 起動していないときだけ control.ps1 で起こして /health の ready を最大120秒待つ
+     * （初回はモデル読み込みで数十秒かかる）。戻り値は「開始を続けてよいか」。
+     */
+    private async ensureLocalServer(urls: string[]): Promise<boolean> {
+        if (!Platform.isDesktop || !/win/i.test(navigator.platform)) return true;
+        if (!this.settings.localServerDir.trim()) return true;
+        const local = urls.filter((u) => {
+            try {
+                const host = new URL(u).hostname;
+                return host === "localhost" || host === "127.0.0.1" || host === "::1";
+            } catch {
+                return false;
+            }
+        });
+        if (local.length === 0) return true;
+        const url = local[0];
+        if (await this.waitForLocalHealth(url, 3000)) return true;
+        this.setStatus("ローカルサーバーを起動中…（初回はモデルの読み込みで数十秒かかります）");
+        const started = await this.runLocalServerControl("start", false);
+        if (!started) {
+            new Notice("VoxCraft: ローカルサーバーの起動に失敗しました。設定のサーバーフォルダと .venv（Python 3.12）を確認してください。", 15000);
+            return false;
+        }
+        if (!(await this.waitForLocalHealth(url, 120000))) {
+            new Notice("VoxCraft: ローカルサーバーの起動がタイムアウトしました。サーバーのログ（server/server.log）を確認してください。", 15000);
+            return false;
+        }
+        new Notice("VoxCraft: ローカルサーバーが起動しました。");
+        return true;
+    }
+
+    private async waitForLocalHealth(url: string, timeoutMs: number): Promise<boolean> {
+        const deadline = Date.now() + timeoutMs;
+        while (Date.now() < deadline) {
+            try {
+                const health = await fetchHealth(url);
+                if (health.ready !== false) return true;
+            } catch {
+                // 起動中・未起動はここに来る。短い間隔で再試行する。
+            }
+            await new Promise((r) => setTimeout(r, 1500));
+        }
+        return false;
     }
 
     private async toggleStreamPane(): Promise<void> {
