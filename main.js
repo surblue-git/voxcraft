@@ -26,7 +26,7 @@ __export(main_exports, {
   default: () => VoxCraftPlugin
 });
 module.exports = __toCommonJS(main_exports);
-var import_obsidian7 = require("obsidian");
+var import_obsidian8 = require("obsidian");
 var import_state4 = require("@codemirror/state");
 var import_view4 = require("@codemirror/view");
 
@@ -1499,6 +1499,7 @@ var DEFAULT_SETTINGS = {
   // 選ばせるほど当たらない設定なので、既定で正しく動くほうを選ぶ。
   transcribeLanguage: "auto",
   transcribeLowLatency: true,
+  offlineMode: false,
   transcribeFolder: "\u97F3\u58F0\u30E1\u30E2",
   stripJaAlnumSpace: true,
   symbolDictation: true,
@@ -1685,6 +1686,12 @@ var VoxCraftSettingTab = class extends import_obsidian3.PluginSettingTab {
         await this.plugin.saveSettings();
       });
     });
+    new import_obsidian3.Setting(containerEl).setName("\u5B8C\u5168\u30AA\u30D5\u30E9\u30A4\u30F3\u3067\u6587\u5B57\u8D77\u3053\u3057").setDesc(
+      "\u81EA\u5B85\u30B5\u30FC\u30D0\u30FC\u3078\u63A5\u7D9A\u305B\u305A\u3001\u3053\u306EPC\uFF08localhost\uFF09\u306E\u8A8D\u8B58\u30B5\u30FC\u30D0\u30FC\u3060\u3051\u3067\u5B8C\u7D50\u3055\u305B\u307E\u3059\u3002\u518D\u5909\u63DB\uFF08Google CGI\uFF09\u306F\u4F7F\u3048\u306A\u304F\u306A\u308A\u307E\u3059\uFF08\u8AAD\u307F\u3060\u3051\u306E\u5019\u88DC\u306B\u306A\u308A\u307E\u3059\uFF09\u3002\u5916\u51FA\u5148\u3084\u901A\u4FE1\u4E0D\u826F\u306E\u4F1A\u5834\u3067\u3001\u672A\u516C\u958B\u306E\u53D6\u6750\u97F3\u58F0\u3092\u5916\u306B\u51FA\u3055\u306A\u3044\u305F\u3081\u306E\u8A2D\u5B9A\u3067\u3059\u3002\u30B5\u30FC\u30D0\u30FC\u5074\u3067\u3082 VOXCRAFT_OFFLINE=1 \u3068 VOXCRAFT_STREAM_PREVIEW=1 \u3092\u4F75\u305B\u3066\u8A2D\u5B9A\u3057\u3066\u304F\u3060\u3055\u3044\u3002"
+    ).addToggle((t) => t.setValue(this.plugin.settings.offlineMode).onChange(async (v) => {
+      this.plugin.settings.offlineMode = v;
+      await this.plugin.saveSettings();
+    }));
     containerEl.createEl("h3", { text: "\u63A5\u7D9A\u5148\u306E\u5019\u88DC\uFF08\u30A8\u30F3\u30C9\u30DD\u30A4\u30F3\u30C8\uFF09" });
     containerEl.createEl("p", {
       text: "\u8A8D\u8B58\u30B5\u30FC\u30D0\u30FC\uFF08\u81EA\u5B85PC\uFF09\u306E\u30A2\u30C9\u30EC\u30B9\u3092\u5019\u88DC\u3068\u3057\u3066\u767B\u9332\u3059\u308B\u3002\u4F8B: \u81EA\u5B85LAN = ws://192.168.x.x:8760/ws\u3001Tailscale = ws://100.x.x.x:8760/ws\u3001\u3053\u306EPC\u81EA\u8EAB = ws://localhost:8760/ws\u3002",
@@ -1756,6 +1763,7 @@ var VoxCraftSettingTab = class extends import_obsidian3.PluginSettingTab {
         }
         statusEl.setText("\u78BA\u8A8D\u4E2D\u2026");
         const lines = [];
+        let failed = false;
         for (const url of urls) {
           try {
             const h = await fetchHealth(url);
@@ -1764,10 +1772,16 @@ var VoxCraftSettingTab = class extends import_obsidian3.PluginSettingTab {
               `\u2705 ${labelForUrl(this.plugin.settings, url)} (${httpBase(url)}) \u2014 ${(_a = h.resolvedModel) != null ? _a : h.model} / ${h.device}\u30FB${h.compute} / beam=${(_b = h.beamSize) != null ? _b : "?"} / ${punct}` + (h.dictError ? ` / \u26A0 \u8F9E\u66F8\u30A8\u30E9\u30FC: ${h.dictError}` : "")
             );
           } catch (e) {
+            failed = true;
             lines.push(
               `\u274C ${labelForUrl(this.plugin.settings, url)} (${httpBase(url)}) \u2014 \u5FDC\u7B54\u306A\u3057\uFF08${e instanceof Error ? e.message : e}\uFF09`
             );
           }
+        }
+        if (failed) {
+          lines.push(
+            "\u2192 \u81EA\u5B85PC\u3067 server/start-server.bat \u3092\u30C0\u30D6\u30EB\u30AF\u30EA\u30C3\u30AF\u3057\u3066\u8D77\u52D5\u3057\u3066\u304F\u3060\u3055\u3044 \uFF08\u307E\u305F\u306F server \u3067 .\\control.ps1 start\uFF09\u3002\u5916\u51FA\u5148\u3067\u3082\u843D\u3061\u306A\u3044\u3088\u3046\u5E38\u99D0\u3055\u305B\u308B\u5834\u5408\u306F .\\install-supervisor.ps1 \u3067\u76E3\u8996\u3092\u767B\u9332\u3002"
+          );
         }
         statusEl.setText(lines.join("\n"));
         statusEl.style.whiteSpace = "pre-wrap";
@@ -2409,7 +2423,7 @@ var AsrSocket = class {
     };
   }
   dispatch(msg) {
-    var _a, _b, _c, _d, _e, _f, _g, _h, _i, _j, _k, _l, _m, _n, _o, _p, _q, _r, _s, _t, _u, _v, _w, _x, _y, _z, _A, _B, _C, _D, _E;
+    var _a, _b, _c, _d, _e, _f, _g, _h, _i, _j, _k, _l, _m, _n, _o, _p, _q, _r, _s, _t, _u, _v, _w, _x, _y, _z, _A, _B, _C, _D, _E, _F, _G;
     switch (msg.type) {
       case "ready":
         (_b = (_a = this.handlers).onReady) == null ? void 0 : _b.call(_a);
@@ -2450,27 +2464,30 @@ var AsrSocket = class {
       case "refinement":
         (_s = (_r = this.handlers).onRefinement) == null ? void 0 : _s.call(_r, msg.text || "", msg);
         break;
+      case "stream":
+        (_u = (_t = this.handlers).onStream) == null ? void 0 : _u.call(_t, msg.text || "", msg);
+        break;
       case "session":
         if (msg.session)
-          (_u = (_t = this.handlers).onSession) == null ? void 0 : _u.call(_t, msg.session);
+          (_w = (_v = this.handlers).onSession) == null ? void 0 : _w.call(_v, msg.session);
         break;
       case "reconvert":
-        (_w = (_v = this.handlers).onReconvert) == null ? void 0 : _w.call(_v, msg);
+        (_y = (_x = this.handlers).onReconvert) == null ? void 0 : _y.call(_x, msg);
         break;
       case "stopped":
-        (_y = (_x = this.handlers).onStopped) == null ? void 0 : _y.call(_x, msg.reason);
+        (_A = (_z = this.handlers).onStopped) == null ? void 0 : _A.call(_z, msg.reason);
         break;
       case "level":
         if (typeof msg.level === "number")
-          (_A = (_z = this.handlers).onLevel) == null ? void 0 : _A.call(_z, msg.level);
+          (_C = (_B = this.handlers).onLevel) == null ? void 0 : _C.call(_B, msg.level);
         break;
       case "warning":
-        (_C = (_B = this.handlers).onWarning) == null ? void 0 : _C.call(_B, msg.message || "", msg.code || "");
+        (_E = (_D = this.handlers).onWarning) == null ? void 0 : _E.call(_D, msg.message || "", msg.code || "");
         break;
       case "error":
         if (msg.fatal)
           this.rejectStart(msg.message || "PC\u97F3\u58F0\u5165\u529B\u3092\u958B\u59CB\u3067\u304D\u307E\u305B\u3093");
-        (_E = (_D = this.handlers).onError) == null ? void 0 : _E.call(_D, msg.message || "unknown error", Boolean(msg.fatal));
+        (_G = (_F = this.handlers).onError) == null ? void 0 : _G.call(_F, msg.message || "unknown error", Boolean(msg.fatal));
         break;
     }
   }
@@ -3075,9 +3092,146 @@ async function createAudioMemo(vault, folder, date = /* @__PURE__ */ new Date())
   return vault.create(path, "");
 }
 
+// stream-pane.ts
+var import_obsidian7 = require("obsidian");
+var STREAM_VIEW_TYPE = "voxcraft-stream";
+var MAX_SEGMENTS = 200;
+var StreamStore = class {
+  constructor() {
+    this.segments = [];
+    this.provisional = "";
+    this.listeners = /* @__PURE__ */ new Set();
+  }
+  subscribe(fn) {
+    this.listeners.add(fn);
+    return () => this.listeners.delete(fn);
+  }
+  emit() {
+    for (const fn of this.listeners)
+      fn();
+  }
+  appendFinal(text) {
+    var _a;
+    const trimmed = text.trim();
+    if (!trimmed)
+      return;
+    const now = /* @__PURE__ */ new Date();
+    const pad = (n) => String(n).padStart(2, "0");
+    const segment = {
+      text: trimmed,
+      timeLabel: `${pad(now.getHours())}:${pad(now.getMinutes())}:${pad(now.getSeconds())}`
+    };
+    this.segments.push(segment);
+    if (this.segments.length > MAX_SEGMENTS) {
+      this.segments.splice(0, this.segments.length - MAX_SEGMENTS);
+    }
+    this.provisional = "";
+    this.emit();
+    (_a = this.onFinal) == null ? void 0 : _a.call(this, segment);
+  }
+  setProvisional(text) {
+    this.provisional = text;
+    this.emit();
+  }
+  clear() {
+    this.segments = [];
+    this.provisional = "";
+    this.emit();
+  }
+  allText() {
+    return this.segments.map((s) => s.text).join("\n");
+  }
+};
+var StreamPreviewView = class extends import_obsidian7.ItemView {
+  constructor(leaf, store) {
+    super(leaf);
+    this.follow = true;
+    this.unsubscribe = null;
+    this.store = store;
+  }
+  getViewType() {
+    return STREAM_VIEW_TYPE;
+  }
+  getDisplayText() {
+    return "VoxCraft \u901F\u5831";
+  }
+  getIcon() {
+    return "captions";
+  }
+  async onOpen() {
+    const root = this.contentEl;
+    root.empty();
+    root.addClass("voxcraft-stream-pane");
+    const header = root.createDiv({ cls: "voxcraft-stream-head" });
+    header.createSpan({ cls: "voxcraft-stream-title", text: "\u901F\u5831\uFF08\u8868\u793A\u5C02\u7528\uFF09" });
+    const followBtn = header.createEl("button", { text: "\u8FFD\u5F93\u4E2D" });
+    followBtn.addEventListener("click", () => {
+      this.follow = !this.follow;
+      followBtn.setText(this.follow ? "\u8FFD\u5F93\u4E2D" : "\u8FFD\u5F93OFF");
+      if (this.follow)
+        this.scrollToBottom();
+    });
+    const copyBtn = header.createEl("button", { text: "\u5168\u30B3\u30D4\u30FC" });
+    copyBtn.addEventListener("click", () => {
+      void navigator.clipboard.writeText(this.store.allText());
+    });
+    const clearBtn = header.createEl("button", { text: "\u6D88\u53BB" });
+    clearBtn.addEventListener("click", () => this.store.clear());
+    this.listEl = root.createDiv({ cls: "voxcraft-stream-list" });
+    this.provisionalEl = root.createDiv({
+      cls: "voxcraft-stream-provisional",
+      text: "\uFF08\u901F\u5831\u304C\u5C4A\u304F\u3068\u3053\u3053\u306B\u8868\u793A\u3055\u308C\u307E\u3059\uFF09"
+    });
+    this.listEl.addEventListener("scroll", () => {
+      const nearBottom = this.listEl.scrollHeight - this.listEl.scrollTop - this.listEl.clientHeight < 40;
+      if (!nearBottom && this.follow) {
+        this.follow = false;
+        followBtn.setText("\u8FFD\u5F93OFF");
+      }
+    });
+    this.unsubscribe = this.store.subscribe(() => this.render());
+    this.render();
+  }
+  async onClose() {
+    var _a;
+    (_a = this.unsubscribe) == null ? void 0 : _a.call(this);
+    this.unsubscribe = null;
+  }
+  render() {
+    if (!this.listEl)
+      return;
+    this.listEl.empty();
+    for (const seg of this.store.segments) {
+      const row = this.listEl.createDiv({ cls: "voxcraft-stream-seg" });
+      row.createSpan({ cls: "voxcraft-stream-time", text: seg.timeLabel });
+      const body = row.createSpan({ cls: "voxcraft-stream-text" });
+      body.setText(seg.text);
+      if (seg.translation) {
+        row.createDiv({ cls: "voxcraft-stream-translation", text: seg.translation });
+      }
+      const copy = row.createEl("button", { text: "\u30B3\u30D4\u30FC", cls: "voxcraft-stream-copy" });
+      copy.addEventListener("click", () => {
+        void navigator.clipboard.writeText(seg.text);
+      });
+    }
+    if (this.store.provisional) {
+      this.provisionalEl.setText(this.store.provisional);
+      this.provisionalEl.addClass("is-active");
+    } else {
+      this.provisionalEl.setText("\uFF08\u901F\u5831\u304C\u5C4A\u304F\u3068\u3053\u3053\u306B\u8868\u793A\u3055\u308C\u307E\u3059\uFF09");
+      this.provisionalEl.removeClass("is-active");
+    }
+    if (this.follow)
+      this.scrollToBottom();
+  }
+  scrollToBottom() {
+    this.listEl.scrollTop = this.listEl.scrollHeight;
+  }
+};
+
 // main.ts
 function isSecondaryClick(evt) {
-  return evt.button !== 0 || import_obsidian7.Platform.isMacOS && evt.ctrlKey;
+  return evt.button !== 0 || import_obsidian8.Platform.isMacOS && evt.ctrlKey;
 }
 function isCommandEcho(text, at) {
   return /^を(?:再変|修正|変換|言い直|訂正)/.test(text.slice(at, at + 5));
@@ -3114,7 +3268,7 @@ function buildSurfaces(target, segments) {
   }
   return out;
 }
-var VoxCraftPlugin = class extends import_obsidian7.Plugin {
+var VoxCraftPlugin = class extends import_obsidian8.Plugin {
   constructor() {
     super(...arguments);
     this.socket = null;
@@ -3127,6 +3281,8 @@ var VoxCraftPlugin = class extends import_obsidian7.Plugin {
     this.stopping = false;
     // 文字起こし中にWebSocketが予期せず切れたときの自動再接続（モード分離: 口述には無関係）。
     this.reconnecting = false;
+    this.streamStore = new StreamStore();
+    this.streamPaneOpened = false;
     // 口述対象として録音開始時に固定するエディタ（背面作業やノート切替の影響を受けない）。
     this.cm = null;
     this.transcriptView = null;
@@ -3218,6 +3374,18 @@ var VoxCraftPlugin = class extends import_obsidian7.Plugin {
     this.registerDomEvent(ribbonParent, "auxclick", swallowSecondary, { capture: true });
     this.statusEl = this.addStatusBarItem();
     this.setStatus("\u505C\u6B62\u4E2D");
+    this.streamEl = this.addStatusBarItem();
+    this.streamEl.style.display = "none";
+    this.streamEl.style.maxWidth = "38vw";
+    this.streamEl.style.overflow = "hidden";
+    this.streamEl.style.textOverflow = "ellipsis";
+    this.streamEl.style.whiteSpace = "nowrap";
+    this.registerView(STREAM_VIEW_TYPE, (leaf) => new StreamPreviewView(leaf, this.streamStore));
+    this.addCommand({
+      id: "toggle-stream-pane",
+      name: "\u901F\u5831\u30DA\u30A4\u30F3\u3092\u958B\u304F/\u9589\u3058\u308B",
+      callback: () => void this.toggleStreamPane()
+    });
     this.addCommand({
       id: "toggle-recording",
       name: "\u97F3\u58F0\u5165\u529B\u306E\u958B\u59CB/\u505C\u6B62",
@@ -3267,7 +3435,7 @@ var VoxCraftPlugin = class extends import_obsidian7.Plugin {
       name: "PC\u97F3\u58F0\u306E\u6587\u5B57\u8D77\u3053\u3057\u3010\u30B5\u30FC\u30D0\u30FC\u6A5F\u3011\u3092\u958B\u59CB/\u505C\u6B62",
       icon: "monitor-speaker",
       checkCallback: (checking) => {
-        if (import_obsidian7.Platform.isMobile)
+        if (import_obsidian8.Platform.isMobile)
           return false;
         if (!checking) {
           if (this.recording)
@@ -3283,7 +3451,7 @@ var VoxCraftPlugin = class extends import_obsidian7.Plugin {
       name: "PC\u97F3\u58F0\u306E\u6587\u5B57\u8D77\u3053\u3057\u3010\u3053\u306E\u7AEF\u672B\u3011\u3092\u958B\u59CB/\u505C\u6B62",
       icon: "speaker",
       checkCallback: (checking) => {
-        if (import_obsidian7.Platform.isMobile)
+        if (import_obsidian8.Platform.isMobile)
           return false;
         if (!checking) {
           if (this.recording)
@@ -3384,12 +3552,12 @@ var VoxCraftPlugin = class extends import_obsidian7.Plugin {
       return;
     let cm = this.getActiveCm();
     if (mode === "dictation" && !cm) {
-      new import_obsidian7.Notice("VoxCraft: \u633F\u5165\u5148\u306E\u30CE\u30FC\u30C8\uFF08\u7DE8\u96C6\u30E2\u30FC\u30C9\uFF09\u3092\u958B\u3044\u3066\u304F\u3060\u3055\u3044\u3002");
+      new import_obsidian8.Notice("VoxCraft: \u633F\u5165\u5148\u306E\u30CE\u30FC\u30C8\uFF08\u7DE8\u96C6\u30E2\u30FC\u30C9\uFF09\u3092\u958B\u3044\u3066\u304F\u3060\u3055\u3044\u3002");
       return;
     }
     const urls = resolveUrls(this.settings);
     if (urls.length === 0) {
-      new import_obsidian7.Notice("VoxCraft: \u63A5\u7D9A\u5148\u304C\u672A\u8A2D\u5B9A\u3067\u3059\u3002\u8A2D\u5B9A\u3067\u30A8\u30F3\u30C9\u30DD\u30A4\u30F3\u30C8\u3092\u8FFD\u52A0\u3057\u3066\u304F\u3060\u3055\u3044\u3002");
+      new import_obsidian8.Notice("VoxCraft: \u63A5\u7D9A\u5148\u304C\u672A\u8A2D\u5B9A\u3067\u3059\u3002\u8A2D\u5B9A\u3067\u30A8\u30F3\u30C9\u30DD\u30A4\u30F3\u30C8\u3092\u8FFD\u52A0\u3057\u3066\u304F\u3060\u3055\u3044\u3002");
       return;
     }
     this.starting = true;
@@ -3422,8 +3590,8 @@ var VoxCraftPlugin = class extends import_obsidian7.Plugin {
       await this.socket.connect();
     } catch (e) {
       const tried = urls.map((u) => labelForUrl(this.settings, u)).join(" / ");
-      new import_obsidian7.Notice(
-        `VoxCraft: \u30B5\u30FC\u30D0\u30FC\u306B\u63A5\u7D9A\u3067\u304D\u307E\u305B\u3093\uFF08${tried}\uFF09\u3002\u8A8D\u8B58\u30B5\u30FC\u30D0\u30FC\u304C\u8D77\u52D5\u3057\u3066\u3044\u308B\u304B\u3001\u63A5\u7D9A\u5148\u306E\u8A2D\u5B9A\u3092\u78BA\u8A8D\u3057\u3066\u304F\u3060\u3055\u3044\u3002`
+      new import_obsidian8.Notice(
+        `VoxCraft: \u30B5\u30FC\u30D0\u30FC\u306B\u63A5\u7D9A\u3067\u304D\u307E\u305B\u3093\uFF08${tried}\uFF09\u3002\u81EA\u5B85PC\u3067 server/start-server.bat \u3092\u30C0\u30D6\u30EB\u30AF\u30EA\u30C3\u30AF\u3057\u3066\u8D77\u52D5\u3057\u3001\u300C\u8A2D\u5B9A \u2192 \u30B5\u30FC\u30D0\u30FC\u306E\u72B6\u614B \u2192 \u63A5\u7D9A\u78BA\u8A8D\u300D\u3067\u78BA\u8A8D\u3057\u3066\u304F\u3060\u3055\u3044\u3002`
       );
       this.socket = null;
       this.starting = false;
@@ -3435,9 +3603,9 @@ var VoxCraftPlugin = class extends import_obsidian7.Plugin {
       this.transcriptFile = null;
       if (mode === "transcribe") {
         const file = await createAudioMemo(this.app.vault, this.settings.transcribeFolder);
-        const leaf = this.app.workspace.getLeaf(import_obsidian7.Platform.isMobile ? "tab" : "split");
+        const leaf = this.app.workspace.getLeaf(import_obsidian8.Platform.isMobile ? "tab" : "split");
         await leaf.openFile(file, { state: { mode: "source" } });
-        if (!(leaf.view instanceof import_obsidian7.MarkdownView))
+        if (!(leaf.view instanceof import_obsidian8.MarkdownView))
           throw new Error("\u97F3\u58F0\u30E1\u30E2\u3092\u958B\u3051\u307E\u305B\u3093\u3067\u3057\u305F\u3002");
         this.transcriptView = leaf.view;
         this.transcriptFile = file;
@@ -3477,10 +3645,10 @@ var VoxCraftPlugin = class extends import_obsidian7.Plugin {
       this.activeDictionaryWritableProfile = started.dictionaryWritableProfile;
       this.activeDictionaryProfileRevisions = started.dictionaryProfileRevisions;
       if (started.dictionaryWarningCount > 0) {
-        new import_obsidian7.Notice(`VoxCraft: \u8F9E\u66F8\u300C${started.dictionarySetName}\u300D\u306B\u8B66\u544A\u304C${started.dictionaryWarningCount}\u4EF6\u3042\u308A\u307E\u3059\u3002`, 8e3);
+        new import_obsidian8.Notice(`VoxCraft: \u8F9E\u66F8\u300C${started.dictionarySetName}\u300D\u306B\u8B66\u544A\u304C${started.dictionaryWarningCount}\u4EF6\u3042\u308A\u307E\u3059\u3002`, 8e3);
       }
     } catch (e) {
-      new import_obsidian7.Notice(
+      new import_obsidian8.Notice(
         `VoxCraft: ${isSystemSource(source) ? "PC\u97F3\u58F0" : "\u30DE\u30A4\u30AF"}\u3092\u958B\u59CB\u3067\u304D\u307E\u305B\u3093\u3067\u3057\u305F\u3002\uFF08${e instanceof Error ? e.message : e}\uFF09`
       );
       await this.teardownSession();
@@ -3506,7 +3674,7 @@ var VoxCraftPlugin = class extends import_obsidian7.Plugin {
       try {
         await this.recorder.start();
       } catch (e) {
-        new import_obsidian7.Notice(
+        new import_obsidian8.Notice(
           clientInput ? `VoxCraft: \u5165\u529B\u30C7\u30D0\u30A4\u30B9\u300C${clientInput.label}\u300D\u3092\u958B\u3051\u307E\u305B\u3093\u3067\u3057\u305F\u3002\u4ED6\u306E\u30A2\u30D7\u30EA\u304C\u5360\u6709\u3057\u3066\u3044\u308B\u304B\u3001\u30C7\u30D0\u30A4\u30B9\u304C\u7121\u52B9\u5316\u3055\u308C\u305F\u53EF\u80FD\u6027\u304C\u3042\u308B\u3002` : "VoxCraft: \u30DE\u30A4\u30AF\u306B\u30A2\u30AF\u30BB\u30B9\u3067\u304D\u307E\u305B\u3093\u3067\u3057\u305F\u3002"
         );
         this.socket.sendStop();
@@ -3516,7 +3684,7 @@ var VoxCraftPlugin = class extends import_obsidian7.Plugin {
       }
     }
     if (mode === "transcribe") {
-      if (import_obsidian7.Platform.isMobile && this.settings.keepScreenOn)
+      if (import_obsidian8.Platform.isMobile && this.settings.keepScreenOn)
         void this.acquireWakeLock();
     }
     this.recording = true;
@@ -3561,7 +3729,7 @@ var VoxCraftPlugin = class extends import_obsidian7.Plugin {
   async resolveClientInput() {
     const saved = loadSystemInput(this.app);
     if (!saved) {
-      new import_obsidian7.Notice(
+      new import_obsidian8.Notice(
         "VoxCraft: \u3053\u306E\u7AEF\u672B\u306EPC\u97F3\u58F0\u306E\u5165\u529B\u30C7\u30D0\u30A4\u30B9\u304C\u672A\u8A2D\u5B9A\u3067\u3059\u3002\u8A2D\u5B9A \u2192 VoxCraft \u2192\u300CPC\u97F3\u58F0\uFF08\u3053\u306E\u7AEF\u672B\uFF09\u300D\u3067\u300C\u30B9\u30C6\u30EC\u30AA \u30DF\u30AD\u30B5\u30FC\u300D\u7B49\u3092\u9078\u3093\u3067\u304F\u3060\u3055\u3044\u3002\u30B5\u30FC\u30D0\u30FC\u6A5F\u306E\u97F3\u3092\u9332\u308A\u305F\u3044\u5834\u5408\u306F\u3010\u30B5\u30FC\u30D0\u30FC\u6A5F\u3011\u306E\u65B9\u306E\u30B3\u30DE\u30F3\u30C9\u3092\u4F7F\u3063\u3066\u304F\u3060\u3055\u3044\u3002"
       );
       return null;
@@ -3573,7 +3741,7 @@ var VoxCraftPlugin = class extends import_obsidian7.Plugin {
       resolved = null;
     }
     if (!resolved) {
-      new import_obsidian7.Notice(
+      new import_obsidian8.Notice(
         `VoxCraft: \u5165\u529B\u30C7\u30D0\u30A4\u30B9\u300C${saved.label || saved.deviceId}\u300D\u304C\u898B\u3064\u304B\u308A\u307E\u305B\u3093\u3002\u8A2D\u5B9A\u3067\u9078\u3073\u76F4\u3057\u3066\u304F\u3060\u3055\u3044\u3002`
       );
       return null;
@@ -3609,7 +3777,7 @@ var VoxCraftPlugin = class extends import_obsidian7.Plugin {
       this.hideToolbar();
       this.refreshKeyboardSuppression();
       const minutes = Math.max(1, Math.round(this.autoStopSec / 60));
-      new import_obsidian7.Notice(
+      new import_obsidian8.Notice(
         `VoxCraft: PC\u97F3\u58F0\u304C${minutes}\u5206\u9593\u7121\u97F3\u3060\u3063\u305F\u305F\u3081\u3001\u6587\u5B57\u8D77\u3053\u3057\u3092\u81EA\u52D5\u505C\u6B62\u3057\u307E\u3057\u305F\u3002`
       );
     }
@@ -3643,20 +3811,21 @@ var VoxCraftPlugin = class extends import_obsidian7.Plugin {
         this.handleChunk(text, msg);
       },
       onRefinement: (text, msg) => this.handleTranscribeRefinement(text, msg),
+      onStream: (text, msg) => this.showStreamPreview(text, msg),
       onLevel: (level) => this.showLevel(level),
       onStopped: (reason) => this.handleServerStopped(reason),
       onReconvert: (msg) => this.handleReconvert(msg),
       onError: (m, fatal) => {
         if (!this.recording)
           return;
-        new import_obsidian7.Notice(`VoxCraft \u30B5\u30FC\u30D0\u30FC\u30A8\u30E9\u30FC: ${m}`);
+        new import_obsidian8.Notice(`VoxCraft \u30B5\u30FC\u30D0\u30FC\u30A8\u30E9\u30FC: ${m}`);
         if (fatal && isSystemSource(this.source))
           this.stopRecording();
       },
       onWarning: (m, code) => {
         if (!this.recording || !m)
           return;
-        new import_obsidian7.Notice(`VoxCraft: ${m}`, 15e3);
+        new import_obsidian8.Notice(`VoxCraft: ${m}`, 15e3);
         if (code === "no_audio") {
           this.noAudioWarned = true;
           this.setStatus(this.idleStatus());
@@ -3675,7 +3844,7 @@ var VoxCraftPlugin = class extends import_obsidian7.Plugin {
       void this.reconnectTranscribe();
       return;
     }
-    new import_obsidian7.Notice("VoxCraft: \u30B5\u30FC\u30D0\u30FC\u63A5\u7D9A\u304C\u5207\u308C\u307E\u3057\u305F\u3002");
+    new import_obsidian8.Notice("VoxCraft: \u30B5\u30FC\u30D0\u30FC\u63A5\u7D9A\u304C\u5207\u308C\u307E\u3057\u305F\u3002");
     void this.teardownSession();
     this.setStatus("\u505C\u6B62\u4E2D");
   }
@@ -3734,7 +3903,7 @@ var VoxCraftPlugin = class extends import_obsidian7.Plugin {
         this.activeDictionaryProfileRevisions = started.dictionaryProfileRevisions;
         this.reconnecting = false;
         const gapSec = Math.max(1, Math.round((Date.now() - disconnectedAt) / 1e3));
-        new import_obsidian7.Notice(
+        new import_obsidian8.Notice(
           `VoxCraft: \u30B5\u30FC\u30D0\u30FC\u306B\u518D\u63A5\u7D9A\u3057\u307E\u3057\u305F\uFF08\u7D04${gapSec}\u79D2\u306E\u7A7A\u767D\u3002\u305D\u306E\u9593\u306E\u97F3\u58F0\u306F\u9332\u97F3\u3055\u308C\u3066\u3044\u307E\u305B\u3093\uFF09\u3002`
         );
         this.setStatus(this.idleStatus());
@@ -3745,7 +3914,7 @@ var VoxCraftPlugin = class extends import_obsidian7.Plugin {
     }
     this.reconnecting = false;
     if (this.recording && !this.stopping) {
-      new import_obsidian7.Notice("VoxCraft: \u30B5\u30FC\u30D0\u30FC\u3078\u518D\u63A5\u7D9A\u3067\u304D\u307E\u305B\u3093\u3067\u3057\u305F\u3002\u9332\u97F3\u3092\u505C\u6B62\u3057\u307E\u3059\u3002");
+      new import_obsidian8.Notice("VoxCraft: \u30B5\u30FC\u30D0\u30FC\u3078\u518D\u63A5\u7D9A\u3067\u304D\u307E\u305B\u3093\u3067\u3057\u305F\u3002\u9332\u97F3\u3092\u505C\u6B62\u3057\u307E\u3059\u3002");
       void this.teardownSession();
       this.setStatus("\u505C\u6B62\u4E2D");
     }
@@ -3758,6 +3927,8 @@ var VoxCraftPlugin = class extends import_obsidian7.Plugin {
     await this.wakeLock.release();
     (_a = this.ribbonEl) == null ? void 0 : _a.removeClass("voxcraft-recording");
     this.hideToolbar();
+    this.hideStreamPreview();
+    this.streamPaneOpened = false;
     this.refreshKeyboardSuppression();
     await ((_b = this.recorder) == null ? void 0 : _b.stop());
     this.recorder = null;
@@ -3781,7 +3952,7 @@ var VoxCraftPlugin = class extends import_obsidian7.Plugin {
   async acquireWakeLock() {
     if (await this.wakeLock.acquire())
       return;
-    new import_obsidian7.Notice(
+    new import_obsidian8.Notice(
       "VoxCraft: \u753B\u9762\u3092\u70B9\u3051\u305F\u307E\u307E\u306B\u3067\u304D\u307E\u305B\u3093\u3067\u3057\u305F\u3002\u7AEF\u672B\u306E\u753B\u9762\u304C\u6D88\u3048\u308B\u3068\u9332\u97F3\u304C\u6B62\u307E\u308A\u307E\u3059\uFF08\u8A2D\u5B9A \u2192\u300C\u753B\u9762\u306E\u81EA\u52D5\u6D88\u706F\u300D\u3092\u9577\u3081\u306B\uFF09\u3002"
     );
   }
@@ -3790,7 +3961,7 @@ var VoxCraftPlugin = class extends import_obsidian7.Plugin {
     if (!this.recording)
       return;
     this.setStatus("\u26A0 \u97F3\u58F0\u304C\u6B62\u307E\u3063\u3066\u3044\u307E\u3059");
-    new import_obsidian7.Notice(
+    new import_obsidian8.Notice(
       this.source === "system-client" ? "VoxCraft: PC\u97F3\u58F0\u306E\u5165\u529B\u304C\u6B62\u307E\u3063\u3066\u3044\u307E\u3059\u3002\u5165\u529B\u30C7\u30D0\u30A4\u30B9\u304C\u7121\u52B9\u5316\u3055\u308C\u305F\u304B\u3001\u4ED6\u306E\u30A2\u30D7\u30EA\u306B\u596A\u308F\u308C\u305F\u53EF\u80FD\u6027\u304C\u3042\u308A\u307E\u3059\u3002" : "VoxCraft: \u30DE\u30A4\u30AF\u304B\u3089\u306E\u97F3\u58F0\u304C\u6B62\u307E\u3063\u3066\u3044\u307E\u3059\u3002Obsidian \u3092\u524D\u9762\u306B\u623B\u3057\u3001\u753B\u9762\u3092\u70B9\u3051\u305F\u307E\u307E\u306B\u3057\u3066\u304F\u3060\u3055\u3044\u3002"
     );
   }
@@ -3800,7 +3971,7 @@ var VoxCraftPlugin = class extends import_obsidian7.Plugin {
       return;
     this.setStatus(this.idleStatus());
     const cause = this.source === "system-client" ? "\u5165\u529B\u30C7\u30D0\u30A4\u30B9\u306E\u4E00\u6642\u505C\u6B62\u306E\u53EF\u80FD\u6027" : "\u753B\u9762\u30AA\u30D5\uFF0F\u30D0\u30C3\u30AF\u30B0\u30E9\u30A6\u30F3\u30C9\u306E\u53EF\u80FD\u6027";
-    new import_obsidian7.Notice(
+    new import_obsidian8.Notice(
       `VoxCraft: \u97F3\u58F0\u304C\u7D04${Math.round(seconds)}\u79D2\u9014\u5207\u308C\u307E\u3057\u305F\uFF08${cause}\uFF09\u3002\u305D\u306E\u9593\u306F\u9332\u97F3\u30FB\u6587\u5B57\u8D77\u3053\u3057\u3055\u308C\u3066\u3044\u307E\u305B\u3093\u3002`
     );
   }
@@ -3855,7 +4026,7 @@ var VoxCraftPlugin = class extends import_obsidian7.Plugin {
       if (modalCmd) {
         this.runCommand(modalCmd);
       } else if (text.trim()) {
-        new import_obsidian7.Notice(
+        new import_obsidian8.Notice(
           `VoxCraft: \u5019\u88DC\u9078\u629E\u4E2D\u306E\u305F\u3081\u672C\u6587\u306B\u5165\u308C\u307E\u305B\u3093\u3067\u3057\u305F \u2014\u300C${text}\u300D
 \u300C3\u756A\u300D\u3067\u9078\u629E\u3001\u300C\u78BA\u5B9A\u300D/\u300C\u30AD\u30E3\u30F3\u30BB\u30EB\u300D\u3067\u9589\u3058\u307E\u3059\u3002`
         );
@@ -3883,7 +4054,7 @@ var VoxCraftPlugin = class extends import_obsidian7.Plugin {
         );
         if ((near == null ? void 0 : near.confident) && this.runCommand(near.cmd)) {
           this.suppressJoiner = true;
-          new import_obsidian7.Notice(`VoxCraft: \u300C${text}\u300D\u3092\u300C${near.phrase}\u300D\u3068\u3057\u3066\u5B9F\u884C\u3057\u307E\u3057\u305F\u3002`);
+          new import_obsidian8.Notice(`VoxCraft: \u300C${text}\u300D\u3092\u300C${near.phrase}\u300D\u3068\u3057\u3066\u5B9F\u884C\u3057\u307E\u3057\u305F\u3002`);
           return;
         }
         if (near)
@@ -3905,7 +4076,7 @@ var VoxCraftPlugin = class extends import_obsidian7.Plugin {
   // 挿入は従来どおり行ったうえで、押せば取り消して実行する通知を添える。
   // 押さなければただの通知として消える ＝ 本文は絶対に失われない。
   offerNearMiss(text, near) {
-    const notice = new import_obsidian7.Notice("", 8e3);
+    const notice = new import_obsidian8.Notice("", 8e3);
     notice.messageEl.setText(`VoxCraft: \u300C${text}\u300D`);
     notice.messageEl.createEl("br");
     const button = notice.messageEl.createEl("button", {
@@ -3916,12 +4087,12 @@ var VoxCraftPlugin = class extends import_obsidian7.Plugin {
       notice.hide();
       const dropped = this.dropLastChunk();
       if ("error" in dropped) {
-        new import_obsidian7.Notice(`VoxCraft: ${dropped.error}`);
+        new import_obsidian8.Notice(`VoxCraft: ${dropped.error}`);
         return;
       }
       this.suppressJoiner = true;
       if (!this.runCommand(near.cmd)) {
-        new import_obsidian7.Notice(`VoxCraft: \u300C${near.phrase}\u300D\u306F\u4ECA\u306E\u72B6\u614B\u3067\u306F\u5B9F\u884C\u3067\u304D\u307E\u305B\u3093\u3002`);
+        new import_obsidian8.Notice(`VoxCraft: \u300C${near.phrase}\u300D\u306F\u4ECA\u306E\u72B6\u614B\u3067\u306F\u5B9F\u884C\u3067\u304D\u307E\u305B\u3093\u3002`);
       }
     });
   }
@@ -3962,7 +4133,7 @@ var VoxCraftPlugin = class extends import_obsidian7.Plugin {
     const start = msg == null ? void 0 : msg.start;
     const end = msg == null ? void 0 : msg.end;
     if ((_a = msg == null ? void 0 : msg.dropped) == null ? void 0 : _a.length) {
-      new import_obsidian7.Notice(
+      new import_obsidian8.Notice(
         `VoxCraft: ${msg.dropped.length}\u4EF6\u306E\u30BB\u30B0\u30E1\u30F3\u30C8\u3092\u4F4E\u78BA\u4FE1\u3068\u3057\u3066\u9664\u5916\u3057\u307E\u3057\u305F\uFF08\u30B5\u30FC\u30D0\u30FC\u30ED\u30B0\u306B\u5168\u6587\u3042\u308A\uFF09\u3002`
       );
     }
@@ -4024,7 +4195,7 @@ var VoxCraftPlugin = class extends import_obsidian7.Plugin {
     if (regionStart < 0 || cm.state.doc.sliceString(regionStart, anchor) !== trackedText) {
       if (!this.refinementEditWarningShown) {
         this.refinementEditWarningShown = true;
-        new import_obsidian7.Notice(
+        new import_obsidian8.Notice(
           "VoxCraft: \u6587\u5B57\u8D77\u3053\u3057\u672C\u6587\u304C\u624B\u52D5\u7DE8\u96C6\u3055\u308C\u3066\u3044\u308B\u305F\u3081\u3001\u81EA\u52D5\u88DC\u6B63\u306F\u4E0A\u66F8\u304D\u305B\u305A\u898B\u9001\u308A\u307E\u3057\u305F\u3002"
         );
       }
@@ -4046,7 +4217,7 @@ var VoxCraftPlugin = class extends import_obsidian7.Plugin {
     if (!safety.safe) {
       if (!this.refinementCoverageWarningShown) {
         this.refinementCoverageWarningShown = true;
-        new import_obsidian7.Notice("VoxCraft: \u88DC\u6B63\u7A3F\u306B\u5927\u304D\u306A\u6B20\u843D\u3092\u691C\u51FA\u3057\u305F\u305F\u3081\u3001\u901F\u5831\u7A3F\u3092\u4FDD\u6301\u3057\u307E\u3057\u305F\u3002");
+        new import_obsidian8.Notice("VoxCraft: \u88DC\u6B63\u7A3F\u306B\u5927\u304D\u306A\u6B20\u843D\u3092\u691C\u51FA\u3057\u305F\u305F\u3081\u3001\u901F\u5831\u7A3F\u3092\u4FDD\u6301\u3057\u307E\u3057\u305F\u3002");
       }
       console.warn("[VoxCraft] Incomplete refinement rejected", {
         reason: safety.reason,
@@ -4115,7 +4286,7 @@ var VoxCraftPlugin = class extends import_obsidian7.Plugin {
         if (this.pendingRespeak) {
           this.setPendingRespeak(null);
           this.setStatus(this.idleStatus());
-          new import_obsidian7.Notice("VoxCraft: \u8A00\u3044\u76F4\u3057\u3092\u89E3\u9664\u3057\u307E\u3057\u305F\u3002");
+          new import_obsidian8.Notice("VoxCraft: \u8A00\u3044\u76F4\u3057\u3092\u89E3\u9664\u3057\u307E\u3057\u305F\u3002");
           return true;
         }
         return false;
@@ -4178,12 +4349,12 @@ var VoxCraftPlugin = class extends import_obsidian7.Plugin {
   }
   cancelLast() {
     if (this.mode === "transcribe" && this.recording) {
-      new import_obsidian7.Notice("VoxCraft: \u5165\u529B\u30AD\u30E3\u30F3\u30BB\u30EB\u306F\u6587\u5B57\u8D77\u3053\u3057\u3067\u306F\u4F7F\u3048\u307E\u305B\u3093\u3002");
+      new import_obsidian8.Notice("VoxCraft: \u5165\u529B\u30AD\u30E3\u30F3\u30BB\u30EB\u306F\u6587\u5B57\u8D77\u3053\u3057\u3067\u306F\u4F7F\u3048\u307E\u305B\u3093\u3002");
       return;
     }
     const dropped = this.dropLastChunk();
     if ("error" in dropped) {
-      new import_obsidian7.Notice(`VoxCraft: ${dropped.error}`);
+      new import_obsidian8.Notice(`VoxCraft: ${dropped.error}`);
       return;
     }
     const last = dropped.text;
@@ -4193,7 +4364,7 @@ var VoxCraftPlugin = class extends import_obsidian7.Plugin {
     this.suppressJoiner = true;
     const t = last.trim();
     const preview = t.length > 20 ? t.slice(0, 20) + "\u2026" : t;
-    new import_obsidian7.Notice(`VoxCraft: \u30AD\u30E3\u30F3\u30BB\u30EB\u3057\u307E\u3057\u305F \u2014\u300C${preview}\u300D\uFF08\u300C\u5165\u529B\u5FA9\u5143\u300D\u3067\u5FA9\u6D3B\uFF09`);
+    new import_obsidian8.Notice(`VoxCraft: \u30AD\u30E3\u30F3\u30BB\u30EB\u3057\u307E\u3057\u305F \u2014\u300C${preview}\u300D\uFF08\u300C\u5165\u529B\u5FA9\u5143\u300D\u3067\u5FA9\u6D3B\uFF09`);
   }
   // ツールバーの ⌫。選択範囲があればそれを、無ければカーソル直前の1文字を消す。
   //
@@ -4203,7 +4374,7 @@ var VoxCraftPlugin = class extends import_obsidian7.Plugin {
   backspace() {
     const cm = this.cm && this.cm.dom.isConnected ? this.cm : this.getActiveCm();
     if (!cm) {
-      new import_obsidian7.Notice("VoxCraft: \u30CE\u30FC\u30C8\u3092\u7DE8\u96C6\u30E2\u30FC\u30C9\u3067\u958B\u3044\u3066\u304F\u3060\u3055\u3044\u3002");
+      new import_obsidian8.Notice("VoxCraft: \u30CE\u30FC\u30C8\u3092\u7DE8\u96C6\u30E2\u30FC\u30C9\u3067\u958B\u3044\u3066\u304F\u3060\u3055\u3044\u3002");
       return;
     }
     const sel = cm.state.selection.main;
@@ -4251,12 +4422,12 @@ var VoxCraftPlugin = class extends import_obsidian7.Plugin {
   restoreCanceled() {
     const text = this.canceled[this.canceled.length - 1];
     if (text === void 0) {
-      new import_obsidian7.Notice("VoxCraft: \u5FA9\u5143\u3067\u304D\u308B\u5165\u529B\u304C\u3042\u308A\u307E\u305B\u3093\u3002");
+      new import_obsidian8.Notice("VoxCraft: \u5FA9\u5143\u3067\u304D\u308B\u5165\u529B\u304C\u3042\u308A\u307E\u305B\u3093\u3002");
       return;
     }
     const cm = this.cm;
     if (!cm || !cm.dom.isConnected || getAnchor(cm) === null) {
-      new import_obsidian7.Notice("VoxCraft: \u97F3\u58F0\u5165\u529B\u4E2D\u306E\u307F\u5143\u306B\u623B\u305B\u307E\u3059\u3002");
+      new import_obsidian8.Notice("VoxCraft: \u97F3\u58F0\u5165\u529B\u4E2D\u306E\u307F\u5143\u306B\u623B\u305B\u307E\u3059\u3002");
       return;
     }
     this.canceled.pop();
@@ -4264,7 +4435,7 @@ var VoxCraftPlugin = class extends import_obsidian7.Plugin {
     this.suppressJoiner = true;
     const t = text.trim();
     const preview = t.length > 20 ? t.slice(0, 20) + "\u2026" : t;
-    new import_obsidian7.Notice(`VoxCraft: \u5FA9\u5143\u3057\u307E\u3057\u305F \u2014\u300C${preview}\u300D`);
+    new import_obsidian8.Notice(`VoxCraft: \u5FA9\u5143\u3057\u307E\u3057\u305F \u2014\u300C${preview}\u300D`);
   }
   // ---- 画面下部の操作ツールバー（口述専用） ----
   showToolbar() {
@@ -4298,7 +4469,7 @@ var VoxCraftPlugin = class extends import_obsidian7.Plugin {
           }
         },
         // キーボードの出し入れはモバイル専用の悩み。デスクトップでは出さない。
-        { keyboardButton: import_obsidian7.Platform.isMobile }
+        { keyboardButton: import_obsidian8.Platform.isMobile }
       );
     }
     this.toolbar.show();
@@ -4318,7 +4489,7 @@ var VoxCraftPlugin = class extends import_obsidian7.Plugin {
     const cm = this.cm;
     if (!cm || !cm.dom.isConnected)
       return;
-    const want = import_obsidian7.Platform.isMobile && this.settings.suppressKeyboard && this.recording && this.mode === "dictation" && ((_a = this.toolbar) == null ? void 0 : _a.visible) === true;
+    const want = import_obsidian8.Platform.isMobile && this.settings.suppressKeyboard && this.recording && this.mode === "dictation" && ((_a = this.toolbar) == null ? void 0 : _a.visible) === true;
     setKeyboardSuppressed(cm, want, refocus);
     (_b = this.toolbar) == null ? void 0 : _b.setKeyboardSuppressed(want);
   }
@@ -4329,7 +4500,7 @@ var VoxCraftPlugin = class extends import_obsidian7.Plugin {
     var _a;
     const cm = this.cm && this.cm.dom.isConnected ? this.cm : this.getActiveCm();
     if (!cm) {
-      new import_obsidian7.Notice("VoxCraft: \u30CE\u30FC\u30C8\u3092\u7DE8\u96C6\u30E2\u30FC\u30C9\u3067\u958B\u3044\u3066\u304F\u3060\u3055\u3044\u3002");
+      new import_obsidian8.Notice("VoxCraft: \u30CE\u30FC\u30C8\u3092\u7DE8\u96C6\u30E2\u30FC\u30C9\u3067\u958B\u3044\u3066\u304F\u3060\u3055\u3044\u3002");
       return;
     }
     const next = !isKeyboardSuppressed(cm);
@@ -4339,7 +4510,7 @@ var VoxCraftPlugin = class extends import_obsidian7.Plugin {
   // ツールバーからの句読点・改行挿入。通常チャンクと同じ扱い（取り消し対象になる）。
   insertFromToolbar(text) {
     if (!this.recording || this.mode !== "dictation") {
-      new import_obsidian7.Notice("VoxCraft: \u97F3\u58F0\u5165\u529B\u4E2D\u306B\u4F7F\u3063\u3066\u304F\u3060\u3055\u3044\u3002");
+      new import_obsidian8.Notice("VoxCraft: \u97F3\u58F0\u5165\u529B\u4E2D\u306B\u4F7F\u3063\u3066\u304F\u3060\u3055\u3044\u3002");
       return;
     }
     this.insertText(text);
@@ -4354,7 +4525,7 @@ var VoxCraftPlugin = class extends import_obsidian7.Plugin {
     const doc = cm.state.doc.toString();
     const idx = doc.lastIndexOf(from);
     if (idx < 0) {
-      new import_obsidian7.Notice(`VoxCraft: \u300C${from}\u300D\u304C\u898B\u3064\u304B\u308A\u307E\u305B\u3093\u3067\u3057\u305F\u3002`);
+      new import_obsidian8.Notice(`VoxCraft: \u300C${from}\u300D\u304C\u898B\u3064\u304B\u308A\u307E\u305B\u3093\u3067\u3057\u305F\u3002`);
       return;
     }
     cm.dispatch({ changes: { from: idx, to: idx + from.length, insert: to } });
@@ -4380,12 +4551,14 @@ var VoxCraftPlugin = class extends import_obsidian7.Plugin {
   // 見つかった箇所を候補モーダルで置き換える。
   async reconvertByTarget(target) {
     var _a, _b;
+    if (this.offlineBlocked())
+      return;
     const cm = this.cm && this.cm.dom.isConnected ? this.cm : this.getActiveCm();
     if (!cm)
       return;
     const url = this.activeUrl();
     if (!url) {
-      new import_obsidian7.Notice("VoxCraft: \u63A5\u7D9A\u5148\u304C\u8A2D\u5B9A\u3055\u308C\u3066\u3044\u307E\u305B\u3093\u3002");
+      new import_obsidian8.Notice("VoxCraft: \u63A5\u7D9A\u5148\u304C\u8A2D\u5B9A\u3055\u308C\u3066\u3044\u307E\u305B\u3093\u3002");
       return;
     }
     this.setStatus("\u5909\u63DB\u5019\u88DC\u3092\u53D6\u5F97\u4E2D\u2026");
@@ -4394,7 +4567,7 @@ var VoxCraftPlugin = class extends import_obsidian7.Plugin {
       payload = await fetchReconvert(url, target, this.appliedDictionarySetId(url));
     } catch (e) {
       this.setStatus(this.idleStatus());
-      new import_obsidian7.Notice(`VoxCraft: \u5909\u63DB\u5019\u88DC\u3092\u53D6\u5F97\u3067\u304D\u307E\u305B\u3093\uFF08${e instanceof Error ? e.message : e}\uFF09`);
+      new import_obsidian8.Notice(`VoxCraft: \u5909\u63DB\u5019\u88DC\u3092\u53D6\u5F97\u3067\u304D\u307E\u305B\u3093\uFF08${e instanceof Error ? e.message : e}\uFF09`);
       return;
     }
     this.setStatus(this.idleStatus());
@@ -4408,12 +4581,12 @@ var VoxCraftPlugin = class extends import_obsidian7.Plugin {
     const hit = this.findLastSurface(cm, surfaces, before);
     if (!hit) {
       if (traversal == null ? void 0 : traversal.processed) {
-        new import_obsidian7.Notice(
+        new import_obsidian8.Notice(
           `VoxCraft: \u300C${target}\u300D\u306F\u4EE5\u524D\u306E\u4E00\u81F4\u3092${traversal.processed}\u7B87\u6240\u78BA\u8A8D\u3057\u307E\u3057\u305F\u3002\u3053\u308C\u3088\u308A\u524D\u306E\u4E00\u81F4\u306F\u3042\u308A\u307E\u305B\u3093\u3002`
         );
         this.reconvertTraversal = null;
       } else {
-        new import_obsidian7.Notice(
+        new import_obsidian8.Notice(
           `VoxCraft: \u300C${target}\u300D\u306B\u76F8\u5F53\u3059\u308B\u7B87\u6240\u304C\u898B\u3064\u304B\u308A\u307E\u305B\u3093\u3002\u8A72\u5F53\u7B87\u6240\u3092\u9078\u629E\u3057\u3066\u300C\u9078\u629E\u7BC4\u56F2\u3092\u518D\u5909\u63DB\u300D\u3092\u4F7F\u3063\u3066\u304F\u3060\u3055\u3044\u3002`
         );
       }
@@ -4481,26 +4654,28 @@ var VoxCraftPlugin = class extends import_obsidian7.Plugin {
   // 選択範囲の再変換: タッチ/マウスで選んだ誤変換を候補から直す。
   // REST 経由なので録音していなくても使える（外来語・英字ミスの確実な逃げ道）。
   async reconvertSelection() {
+    if (this.offlineBlocked())
+      return;
     const cm = this.cm && this.cm.dom.isConnected ? this.cm : this.getActiveCm();
     if (!cm) {
-      new import_obsidian7.Notice("VoxCraft: \u30CE\u30FC\u30C8\u3092\u7DE8\u96C6\u30E2\u30FC\u30C9\u3067\u958B\u3044\u3066\u304F\u3060\u3055\u3044\u3002");
+      new import_obsidian8.Notice("VoxCraft: \u30CE\u30FC\u30C8\u3092\u7DE8\u96C6\u30E2\u30FC\u30C9\u3067\u958B\u3044\u3066\u304F\u3060\u3055\u3044\u3002");
       return;
     }
     const range = this.targetRange(cm);
     if (!range) {
-      new import_obsidian7.Notice(
+      new import_obsidian8.Notice(
         "VoxCraft: \u518D\u5909\u63DB\u3059\u308B\u5834\u6240\u304C\u6C7A\u307E\u308A\u307E\u305B\u3093\u3002\u76F4\u3057\u305F\u3044\u8A9E\u306E\u4E2D\u306B\u30AB\u30FC\u30BD\u30EB\u3092\u7F6E\u304F\u304B\u3001\u7BC4\u56F2\u3092\u9078\u629E\u3057\u3066\u304F\u3060\u3055\u3044\u3002"
       );
       return;
     }
     if (range.to - range.from > 200) {
-      new import_obsidian7.Notice("VoxCraft: \u9078\u629E\u304C\u9577\u3059\u304E\u307E\u3059\uFF08200\u6587\u5B57\u307E\u3067\uFF09\u3002");
+      new import_obsidian8.Notice("VoxCraft: \u9078\u629E\u304C\u9577\u3059\u304E\u307E\u3059\uFF08200\u6587\u5B57\u307E\u3067\uFF09\u3002");
       return;
     }
     this.reconvertTraversal = null;
     const url = this.activeUrl();
     if (!url) {
-      new import_obsidian7.Notice("VoxCraft: \u63A5\u7D9A\u5148\u304C\u8A2D\u5B9A\u3055\u308C\u3066\u3044\u307E\u305B\u3093\u3002");
+      new import_obsidian8.Notice("VoxCraft: \u63A5\u7D9A\u5148\u304C\u8A2D\u5B9A\u3055\u308C\u3066\u3044\u307E\u305B\u3093\u3002");
       return;
     }
     const text = cm.state.doc.sliceString(range.from, range.to);
@@ -4510,7 +4685,7 @@ var VoxCraftPlugin = class extends import_obsidian7.Plugin {
       payload = await fetchReconvert(url, text, this.appliedDictionarySetId(url));
     } catch (e) {
       this.setStatus(this.idleStatus());
-      new import_obsidian7.Notice(`VoxCraft: \u5909\u63DB\u5019\u88DC\u3092\u53D6\u5F97\u3067\u304D\u307E\u305B\u3093\uFF08${e instanceof Error ? e.message : e}\uFF09`);
+      new import_obsidian8.Notice(`VoxCraft: \u5909\u63DB\u5019\u88DC\u3092\u53D6\u5F97\u3067\u304D\u307E\u305B\u3093\uFF08${e instanceof Error ? e.message : e}\uFF09`);
       return;
     }
     this.setStatus(this.idleStatus());
@@ -4528,10 +4703,10 @@ var VoxCraftPlugin = class extends import_obsidian7.Plugin {
   // 文言では断定しない。
   offlineSymbolsOnly(text) {
     if (symbolChoicesFor(text, 1).length === 0) {
-      new import_obsidian7.Notice("VoxCraft: \u5909\u63DB\u5019\u88DC\u3092\u53D6\u5F97\u3067\u304D\u307E\u305B\u3093\u3067\u3057\u305F\uFF08\u63A5\u7D9A\u307E\u305F\u306F\u5909\u63DBAPI\u306E\u4E0D\u8ABF\uFF09\u3002");
+      new import_obsidian8.Notice("VoxCraft: \u5909\u63DB\u5019\u88DC\u3092\u53D6\u5F97\u3067\u304D\u307E\u305B\u3093\u3067\u3057\u305F\uFF08\u63A5\u7D9A\u307E\u305F\u306F\u5909\u63DBAPI\u306E\u4E0D\u8ABF\uFF09\u3002");
       return false;
     }
-    new import_obsidian7.Notice("VoxCraft: \u5909\u63DB\u5019\u88DC\u3092\u53D6\u5F97\u3067\u304D\u307E\u305B\u3093\u3067\u3057\u305F\u3002\u8A18\u53F7\u3060\u3051\u9078\u3079\u307E\u3059\u3002");
+    new import_obsidian8.Notice("VoxCraft: \u5909\u63DB\u5019\u88DC\u3092\u53D6\u5F97\u3067\u304D\u307E\u305B\u3093\u3067\u3057\u305F\u3002\u8A18\u53F7\u3060\u3051\u9078\u3079\u307E\u3059\u3002");
     return true;
   }
   // 新規経路共通: 候補モーダルを開き、確定時に検証付きで置換する。
@@ -4560,6 +4735,8 @@ var VoxCraftPlugin = class extends import_obsidian7.Plugin {
   // タップ位置を含む文節を出す。窓を切って送るのは、Google CGI が読み53字を
   // 超えると何も返さないためだけではなく、短いほうが分割も応答も素直だから。
   async reconvertAtPosition(cm, pos) {
+    if (this.offlineBlocked())
+      return;
     const range = dictatedRangeAt(cm, pos);
     const url = this.activeUrl();
     if (!range || !url)
@@ -4584,7 +4761,7 @@ var VoxCraftPlugin = class extends import_obsidian7.Plugin {
       );
     } catch (e) {
       this.setStatus(this.idleStatus());
-      new import_obsidian7.Notice(`VoxCraft: \u5909\u63DB\u5019\u88DC\u3092\u53D6\u5F97\u3067\u304D\u307E\u305B\u3093\uFF08${e instanceof Error ? e.message : e}\uFF09`);
+      new import_obsidian8.Notice(`VoxCraft: \u5909\u63DB\u5019\u88DC\u3092\u53D6\u5F97\u3067\u304D\u307E\u305B\u3093\uFF08${e instanceof Error ? e.message : e}\uFF09`);
       return;
     }
     this.setStatus(this.idleStatus());
@@ -4616,7 +4793,7 @@ var VoxCraftPlugin = class extends import_obsidian7.Plugin {
     const left = [...bounds].reverse().find((b) => b.to <= current.from);
     const next = right ? { from: current.from, to: right.to } : left ? { from: left.from, to: current.to } : null;
     if (!next) {
-      new import_obsidian7.Notice("VoxCraft: \u3053\u308C\u4EE5\u4E0A\u306F\u5E83\u3052\u3089\u308C\u307E\u305B\u3093\u3002");
+      new import_obsidian8.Notice("VoxCraft: \u3053\u308C\u4EE5\u4E0A\u306F\u5E83\u3052\u3089\u308C\u307E\u305B\u3093\u3002");
       return;
     }
     void this.openReconvertForRange(cm, next, bounds);
@@ -4624,6 +4801,8 @@ var VoxCraftPlugin = class extends import_obsidian7.Plugin {
   // 指定範囲を丸ごと1つの対象として候補を取り直す。offset を渡さないので、
   // 読みの揺らしも「範囲全体の読み直し」として効く（サーバー側の分岐）。
   async openReconvertForRange(cm, range, bounds) {
+    if (this.offlineBlocked())
+      return;
     const url = this.activeUrl();
     if (!url)
       return;
@@ -4636,7 +4815,7 @@ var VoxCraftPlugin = class extends import_obsidian7.Plugin {
       payload = await fetchReconvert(url, text, this.appliedDictionarySetId(url));
     } catch (e) {
       this.setStatus(this.idleStatus());
-      new import_obsidian7.Notice(`VoxCraft: \u5909\u63DB\u5019\u88DC\u3092\u53D6\u5F97\u3067\u304D\u307E\u305B\u3093\uFF08${e instanceof Error ? e.message : e}\uFF09`);
+      new import_obsidian8.Notice(`VoxCraft: \u5909\u63DB\u5019\u88DC\u3092\u53D6\u5F97\u3067\u304D\u307E\u305B\u3093\uFF08${e instanceof Error ? e.message : e}\uFF09`);
       return;
     }
     this.setStatus(this.idleStatus());
@@ -4649,7 +4828,7 @@ var VoxCraftPlugin = class extends import_obsidian7.Plugin {
   openReconvertModalFor(range, originalText, payload, cm, context = {}) {
     const segments = payload.segments || [];
     if (segments.length === 0) {
-      new import_obsidian7.Notice("VoxCraft: \u5909\u63DB\u5019\u88DC\u304C\u5F97\u3089\u308C\u307E\u305B\u3093\u3067\u3057\u305F\u3002");
+      new import_obsidian8.Notice("VoxCraft: \u5909\u63DB\u5019\u88DC\u304C\u5F97\u3089\u308C\u307E\u305B\u3093\u3067\u3057\u305F\u3002");
       return;
     }
     const modal = new ReconvertModal(
@@ -4718,7 +4897,7 @@ var VoxCraftPlugin = class extends import_obsidian7.Plugin {
     if (doc.sliceString(from, to) !== originalText) {
       const idx = doc.toString().lastIndexOf(originalText);
       if (idx < 0) {
-        new import_obsidian7.Notice("VoxCraft: \u5BFE\u8C61\u304C\u7DE8\u96C6\u3055\u308C\u305F\u305F\u3081\u7F6E\u63DB\u3067\u304D\u307E\u305B\u3093\u3067\u3057\u305F\u3002");
+        new import_obsidian8.Notice("VoxCraft: \u5BFE\u8C61\u304C\u7DE8\u96C6\u3055\u308C\u305F\u305F\u3081\u7F6E\u63DB\u3067\u304D\u307E\u305B\u3093\u3067\u3057\u305F\u3002");
         return null;
       }
       from = idx;
@@ -4735,25 +4914,25 @@ var VoxCraftPlugin = class extends import_obsidian7.Plugin {
     if (!from || !to || from === to)
       return;
     if (from.length < 2) {
-      new import_obsidian7.Notice("VoxCraft: 1\u6587\u5B57\u306E\u30AD\u30FC\u306F\u8AA4\u7F6E\u63DB\u3057\u3084\u3059\u3044\u305F\u3081\u767B\u9332\u3057\u307E\u305B\u3093\uFF08\u8F9E\u66F8\u753B\u9762\u304B\u3089\u767B\u9332\u3057\u3066\u304F\u3060\u3055\u3044\uFF09\u3002");
+      new import_obsidian8.Notice("VoxCraft: 1\u6587\u5B57\u306E\u30AD\u30FC\u306F\u8AA4\u7F6E\u63DB\u3057\u3084\u3059\u3044\u305F\u3081\u767B\u9332\u3057\u307E\u305B\u3093\uFF08\u8F9E\u66F8\u753B\u9762\u304B\u3089\u767B\u9332\u3057\u3066\u304F\u3060\u3055\u3044\uFF09\u3002");
       return;
     }
     if (from.length > 64 || to.length > 128) {
-      new import_obsidian7.Notice("VoxCraft: \u767B\u9332\u3067\u304D\u308B\u9577\u3055\u3092\u8D85\u3048\u3066\u3044\u307E\u3059\uFF08\u30AD\u30FC64\u5B57\u30FB\u5024128\u5B57\u307E\u3067\uFF09\u3002");
+      new import_obsidian8.Notice("VoxCraft: \u767B\u9332\u3067\u304D\u308B\u9577\u3055\u3092\u8D85\u3048\u3066\u3044\u307E\u3059\uFF08\u30AD\u30FC64\u5B57\u30FB\u5024128\u5B57\u307E\u3067\uFF09\u3002");
       return;
     }
     const url = this.activeUrl();
     if (!url) {
-      new import_obsidian7.Notice("VoxCraft: \u63A5\u7D9A\u5148\u304C\u8A2D\u5B9A\u3055\u308C\u3066\u3044\u307E\u305B\u3093\u3002");
+      new import_obsidian8.Notice("VoxCraft: \u63A5\u7D9A\u5148\u304C\u8A2D\u5B9A\u3055\u308C\u3066\u3044\u307E\u305B\u3093\u3002");
       return;
     }
     try {
       const result = await this.addReplacementDirect(url, from, to);
-      new import_obsidian7.Notice(
+      new import_obsidian8.Notice(
         result.created ? `VoxCraft: \u8F9E\u66F8\u306B\u767B\u9332\u3057\u307E\u3057\u305F \u2014 ${from} \u2192 ${to}\uFF08\u6B21\u56DE\u306E\u9332\u97F3\u304B\u3089\u53CD\u6620\uFF09` : `VoxCraft: \u3059\u3067\u306B\u540C\u3058\u8F9E\u66F8\u767B\u9332\u304C\u3042\u308A\u307E\u3059 \u2014 ${from} \u2192 ${to}`
       );
     } catch (e) {
-      new import_obsidian7.Notice(`VoxCraft: \u8F9E\u66F8\u306B\u767B\u9332\u3067\u304D\u307E\u305B\u3093 \u2014 ${e instanceof Error ? e.message : e}`, 8e3);
+      new import_obsidian8.Notice(`VoxCraft: \u8F9E\u66F8\u306B\u767B\u9332\u3067\u304D\u307E\u305B\u3093 \u2014 ${e instanceof Error ? e.message : e}`, 8e3);
     }
   }
   // 記号候補を選んで「辞書に登録」したとき: 観測した綴り→記号を記号語辞書へ入れる。
@@ -4766,12 +4945,12 @@ var VoxCraftPlugin = class extends import_obsidian7.Plugin {
     if (!observed || !symbol)
       return;
     if (observed.length > 16) {
-      new import_obsidian7.Notice("VoxCraft: \u8A18\u53F7\u8A9E\u3068\u3057\u3066\u767B\u9332\u3059\u308B\u306B\u306F\u9577\u3059\u304E\u307E\u3059\uFF0816\u5B57\u307E\u3067\uFF09\u3002");
+      new import_obsidian8.Notice("VoxCraft: \u8A18\u53F7\u8A9E\u3068\u3057\u3066\u767B\u9332\u3059\u308B\u306B\u306F\u9577\u3059\u304E\u307E\u3059\uFF0816\u5B57\u307E\u3067\uFF09\u3002");
       return;
     }
     const url = this.activeUrl();
     if (!url) {
-      new import_obsidian7.Notice("VoxCraft: \u63A5\u7D9A\u5148\u304C\u8A2D\u5B9A\u3055\u308C\u3066\u3044\u307E\u305B\u3093\u3002");
+      new import_obsidian8.Notice("VoxCraft: \u63A5\u7D9A\u5148\u304C\u8A2D\u5B9A\u3055\u308C\u3066\u3044\u307E\u305B\u3093\u3002");
       return;
     }
     try {
@@ -4783,11 +4962,11 @@ var VoxCraftPlugin = class extends import_obsidian7.Plugin {
         symbol,
         target.revision
       );
-      new import_obsidian7.Notice(
+      new import_obsidian8.Notice(
         result.created ? `VoxCraft: \u8A18\u53F7\u8A9E\u3068\u3057\u3066\u767B\u9332\u3057\u307E\u3057\u305F \u2014 ${observed} \u2192 ${symbol}\uFF08\u6B21\u56DE\u306E\u9332\u97F3\u304B\u3089\u53CD\u6620\uFF09` : `VoxCraft: \u3059\u3067\u306B\u540C\u3058\u8A18\u53F7\u8A9E\u767B\u9332\u304C\u3042\u308A\u307E\u3059 \u2014 ${observed} \u2192 ${symbol}`
       );
     } catch (e) {
-      new import_obsidian7.Notice(`VoxCraft: \u8A18\u53F7\u8A9E\u3092\u767B\u9332\u3067\u304D\u307E\u305B\u3093 \u2014 ${e instanceof Error ? e.message : e}`, 8e3);
+      new import_obsidian8.Notice(`VoxCraft: \u8A18\u53F7\u8A9E\u3092\u767B\u9332\u3067\u304D\u307E\u305B\u3093 \u2014 ${e instanceof Error ? e.message : e}`, 8e3);
     }
   }
   // ---- 言い直し（読み自体が壊れた完全誤認識の修正） ----
@@ -4816,7 +4995,7 @@ var VoxCraftPlugin = class extends import_obsidian7.Plugin {
   startRespeakRange(range, text) {
     const cm = this.cm;
     if (!cm || !cm.dom.isConnected || !this.recording || this.mode !== "dictation") {
-      new import_obsidian7.Notice("VoxCraft: \u8A00\u3044\u76F4\u3057\u306F\u53E3\u8FF0\u306E\u9332\u97F3\u4E2D\u306B\u3060\u3051\u4F7F\u3048\u307E\u3059\u3002");
+      new import_obsidian8.Notice("VoxCraft: \u8A00\u3044\u76F4\u3057\u306F\u53E3\u8FF0\u306E\u9332\u97F3\u4E2D\u306B\u3060\u3051\u4F7F\u3048\u307E\u3059\u3002");
       return;
     }
     const doc = cm.state.doc;
@@ -4825,7 +5004,7 @@ var VoxCraftPlugin = class extends import_obsidian7.Plugin {
     if (doc.sliceString(from, to) !== text) {
       const idx = doc.toString().lastIndexOf(text);
       if (idx < 0) {
-        new import_obsidian7.Notice("VoxCraft: \u5BFE\u8C61\u304C\u7DE8\u96C6\u3055\u308C\u305F\u305F\u3081\u8A00\u3044\u76F4\u305B\u307E\u305B\u3093\u3002");
+        new import_obsidian8.Notice("VoxCraft: \u5BFE\u8C61\u304C\u7DE8\u96C6\u3055\u308C\u305F\u305F\u3081\u8A00\u3044\u76F4\u305B\u307E\u305B\u3093\u3002");
         return;
       }
       from = idx;
@@ -4861,12 +5040,12 @@ var VoxCraftPlugin = class extends import_obsidian7.Plugin {
   startRespeak() {
     const cm = this.cm;
     if (!cm || !cm.dom.isConnected) {
-      new import_obsidian7.Notice("VoxCraft: \u9332\u97F3\u4E2D\u306B\u3001\u7F6E\u304D\u63DB\u3048\u305F\u3044\u7BC4\u56F2\u3092\u9078\u629E\u3057\u3066\u4F7F\u3063\u3066\u304F\u3060\u3055\u3044\u3002");
+      new import_obsidian8.Notice("VoxCraft: \u9332\u97F3\u4E2D\u306B\u3001\u7F6E\u304D\u63DB\u3048\u305F\u3044\u7BC4\u56F2\u3092\u9078\u629E\u3057\u3066\u4F7F\u3063\u3066\u304F\u3060\u3055\u3044\u3002");
       return;
     }
     const range = this.targetRange(cm);
     if (!range) {
-      new import_obsidian7.Notice(
+      new import_obsidian8.Notice(
         "VoxCraft: \u8A00\u3044\u76F4\u3059\u5834\u6240\u304C\u6C7A\u307E\u308A\u307E\u305B\u3093\u3002\u76F4\u3057\u305F\u3044\u8A9E\u306E\u4E2D\u306B\u30AB\u30FC\u30BD\u30EB\u3092\u7F6E\u304F\u304B\u3001\u7BC4\u56F2\u3092\u9078\u629E\u3057\u3066\u304F\u3060\u3055\u3044\u3002"
       );
       return;
@@ -4884,13 +5063,13 @@ var VoxCraftPlugin = class extends import_obsidian7.Plugin {
   async respeakByTarget(target) {
     const cm = this.cm;
     if (!cm || !cm.dom.isConnected) {
-      new import_obsidian7.Notice("VoxCraft: \u9332\u97F3\u4E2D\u306B\u4F7F\u3063\u3066\u304F\u3060\u3055\u3044\u3002");
+      new import_obsidian8.Notice("VoxCraft: \u9332\u97F3\u4E2D\u306B\u4F7F\u3063\u3066\u304F\u3060\u3055\u3044\u3002");
       return;
     }
     let hit = this.findLastSurface(cm, [target]);
     if (!hit) {
       const url = this.activeUrl();
-      if (url) {
+      if (url && !this.settings.offlineMode) {
         this.setStatus("\u8A00\u3044\u76F4\u3059\u5834\u6240\u3092\u63A2\u3057\u3066\u3044\u307E\u3059\u2026");
         try {
           const payload = await fetchReconvert(
@@ -4907,7 +5086,7 @@ var VoxCraftPlugin = class extends import_obsidian7.Plugin {
       }
     }
     if (!hit) {
-      new import_obsidian7.Notice(
+      new import_obsidian8.Notice(
         `VoxCraft: \u300C${target}\u300D\u304C\u672C\u6587\u306B\u898B\u3064\u304B\u308A\u307E\u305B\u3093\u3002\u76F4\u3057\u305F\u3044\u7BC4\u56F2\u3092\u9078\u3093\u3067\u300C\u3053\u3053\u3092\u8A00\u3044\u76F4\u3057\u300D\u3068\u8A00\u3063\u3066\u304F\u3060\u3055\u3044\u3002`
       );
       return;
@@ -4933,7 +5112,7 @@ var VoxCraftPlugin = class extends import_obsidian7.Plugin {
     if (doc.sliceString(from, to) !== pr.text) {
       const idx = doc.toString().lastIndexOf(pr.text);
       if (idx < 0) {
-        new import_obsidian7.Notice("VoxCraft: \u8A00\u3044\u76F4\u3057\u5BFE\u8C61\u304C\u7DE8\u96C6\u3055\u308C\u3066\u3044\u305F\u305F\u3081\u3001\u901A\u5E38\u3069\u304A\u308A\u633F\u5165\u3057\u307E\u3059\u3002");
+        new import_obsidian8.Notice("VoxCraft: \u8A00\u3044\u76F4\u3057\u5BFE\u8C61\u304C\u7DE8\u96C6\u3055\u308C\u3066\u3044\u305F\u305F\u3081\u3001\u901A\u5E38\u3069\u304A\u308A\u633F\u5165\u3057\u307E\u3059\u3002");
         this.insertText(text);
         return;
       }
@@ -4952,7 +5131,7 @@ var VoxCraftPlugin = class extends import_obsidian7.Plugin {
   offerRegistration(from, to) {
     if (!from || !to || from === to || from.length < 2)
       return;
-    const notice = new import_obsidian7.Notice("", 12e3);
+    const notice = new import_obsidian8.Notice("", 12e3);
     const el = notice.noticeEl;
     el.createSpan({ text: `VoxCraft: \u300C${from}\u300D\u2192\u300C${to}\u300D\u3092\u8F9E\u66F8\u306B\u767B\u9332\u3057\u307E\u3059\u304B\uFF1F ` });
     const btn = el.createEl("button", { text: "\u767B\u9332" });
@@ -4965,6 +5144,8 @@ var VoxCraftPlugin = class extends import_obsidian7.Plugin {
   // 言い直しで入ったかな語を、そのまま変換候補モーダルに載せる。
   // ここまで来たら本文は既に置き換わっているので、候補を選ばなくても損はしない。
   async offerConversion(range, text, cm) {
+    if (this.settings.offlineMode)
+      return;
     const url = this.activeUrl();
     if (!url)
       return;
@@ -4985,27 +5166,27 @@ var VoxCraftPlugin = class extends import_obsidian7.Plugin {
   async recoverSelection() {
     const cm = this.getActiveCm();
     if (!cm) {
-      new import_obsidian7.Notice("VoxCraft: \u30CE\u30FC\u30C8\u3092\u7DE8\u96C6\u30E2\u30FC\u30C9\u3067\u958B\u3044\u3066\u304F\u3060\u3055\u3044\u3002");
+      new import_obsidian8.Notice("VoxCraft: \u30CE\u30FC\u30C8\u3092\u7DE8\u96C6\u30E2\u30FC\u30C9\u3067\u958B\u3044\u3066\u304F\u3060\u3055\u3044\u3002");
       return;
     }
     const sel = cm.state.selection.main;
     if (sel.empty) {
-      new import_obsidian7.Notice("VoxCraft: \u5FA9\u65E7\u3057\u305F\u3044\u7BC4\u56F2\u3092\u9078\u629E\u3057\u3066\u304F\u3060\u3055\u3044\u3002");
+      new import_obsidian8.Notice("VoxCraft: \u5FA9\u65E7\u3057\u305F\u3044\u7BC4\u56F2\u3092\u9078\u629E\u3057\u3066\u304F\u3060\u3055\u3044\u3002");
       return;
     }
     if (!this.session) {
-      new import_obsidian7.Notice("VoxCraft: \u5FA9\u65E7\u3067\u304D\u308B\u9332\u97F3\u304C\u3042\u308A\u307E\u305B\u3093\uFF08\u6587\u5B57\u8D77\u3053\u3057\u30E2\u30FC\u30C9\u3067\u9332\u97F3\u3057\u305F\u5206\u306E\u307F\u5BFE\u8C61\uFF09\u3002");
+      new import_obsidian8.Notice("VoxCraft: \u5FA9\u65E7\u3067\u304D\u308B\u9332\u97F3\u304C\u3042\u308A\u307E\u305B\u3093\uFF08\u6587\u5B57\u8D77\u3053\u3057\u30E2\u30FC\u30C9\u3067\u9332\u97F3\u3057\u305F\u5206\u306E\u307F\u5BFE\u8C61\uFF09\u3002");
       return;
     }
     const url = this.activeUrl();
     if (!url) {
-      new import_obsidian7.Notice("VoxCraft: \u63A5\u7D9A\u5148\u304C\u8A2D\u5B9A\u3055\u308C\u3066\u3044\u307E\u305B\u3093\u3002");
+      new import_obsidian8.Notice("VoxCraft: \u63A5\u7D9A\u5148\u304C\u8A2D\u5B9A\u3055\u308C\u3066\u3044\u307E\u305B\u3093\u3002");
       return;
     }
     const selected = cm.state.doc.sliceString(sel.from, sel.to);
     const range = spanRangeFor(this.spans, selected);
     if (!range) {
-      new import_obsidian7.Notice("VoxCraft: \u9078\u629E\u7BC4\u56F2\u306B\u5BFE\u5FDC\u3059\u308B\u97F3\u58F0\u304C\u898B\u3064\u304B\u308A\u307E\u305B\u3093\uFF08\u3053\u306E\u9332\u97F3\u306E\u51FA\u529B\u3092\u9078\u3093\u3067\u304F\u3060\u3055\u3044\uFF09\u3002");
+      new import_obsidian8.Notice("VoxCraft: \u9078\u629E\u7BC4\u56F2\u306B\u5BFE\u5FDC\u3059\u308B\u97F3\u58F0\u304C\u898B\u3064\u304B\u308A\u307E\u305B\u3093\uFF08\u3053\u306E\u9332\u97F3\u306E\u51FA\u529B\u3092\u9078\u3093\u3067\u304F\u3060\u3055\u3044\uFF09\u3002");
       return;
     }
     this.setStatus("\u97F3\u58F0\u304B\u3089\u518D\u8A8D\u8B58\u4E2D\u2026");
@@ -5025,25 +5206,27 @@ var VoxCraftPlugin = class extends import_obsidian7.Plugin {
       }).open();
     } catch (e) {
       this.setStatus(this.recording ? "\u25CF \u6587\u5B57\u8D77\u3053\u3057\u4E2D" : "\u505C\u6B62\u4E2D");
-      new import_obsidian7.Notice(`VoxCraft: \u518D\u8A8D\u8B58\u306B\u5931\u6557\u3057\u307E\u3057\u305F\uFF08${e instanceof Error ? e.message : String(e)}\uFF09`);
+      new import_obsidian8.Notice(`VoxCraft: \u518D\u8A8D\u8B58\u306B\u5931\u6557\u3057\u307E\u3057\u305F\uFF08${e instanceof Error ? e.message : String(e)}\uFF09`);
     }
   }
   // ---- 変換戻し ----
   requestReconvert() {
     var _a;
+    if (this.offlineBlocked())
+      return;
     const cm = this.cm;
     const last = this.chunks[this.chunks.length - 1];
     if (!cm || !cm.dom.isConnected) {
-      new import_obsidian7.Notice("VoxCraft: \u9332\u97F3\u4E2D\u306B\u300C\u5909\u63DB\u623B\u3057\u300D\u3092\u4F7F\u3063\u3066\u304F\u3060\u3055\u3044\u3002");
+      new import_obsidian8.Notice("VoxCraft: \u9332\u97F3\u4E2D\u306B\u300C\u5909\u63DB\u623B\u3057\u300D\u3092\u4F7F\u3063\u3066\u304F\u3060\u3055\u3044\u3002");
       return;
     }
     const anchor = getAnchor(cm);
     if (anchor === null || last === void 0 || !last.trim()) {
-      new import_obsidian7.Notice("VoxCraft: \u5909\u63DB\u623B\u3057\u306E\u5BFE\u8C61\u304C\u3042\u308A\u307E\u305B\u3093\u3002");
+      new import_obsidian8.Notice("VoxCraft: \u5909\u63DB\u623B\u3057\u306E\u5BFE\u8C61\u304C\u3042\u308A\u307E\u305B\u3093\u3002");
       return;
     }
     if (!((_a = this.socket) == null ? void 0 : _a.connected)) {
-      new import_obsidian7.Notice("VoxCraft: \u30B5\u30FC\u30D0\u30FC\u672A\u63A5\u7D9A\u306E\u305F\u3081\u5909\u63DB\u623B\u3057\u3067\u304D\u307E\u305B\u3093\u3002");
+      new import_obsidian8.Notice("VoxCraft: \u30B5\u30FC\u30D0\u30FC\u672A\u63A5\u7D9A\u306E\u305F\u3081\u5909\u63DB\u623B\u3057\u3067\u304D\u307E\u305B\u3093\u3002");
       return;
     }
     const from = Math.max(0, anchor - last.length);
@@ -5058,7 +5241,7 @@ var VoxCraftPlugin = class extends import_obsidian7.Plugin {
     const target = this.pendingReconvert;
     this.pendingReconvert = null;
     if (segments.length === 0 || !target) {
-      new import_obsidian7.Notice("VoxCraft: \u5909\u63DB\u5019\u88DC\u304C\u5F97\u3089\u308C\u307E\u305B\u3093\u3067\u3057\u305F\u3002");
+      new import_obsidian8.Notice("VoxCraft: \u5909\u63DB\u5019\u88DC\u304C\u5F97\u3089\u308C\u307E\u305B\u3093\u3067\u3057\u305F\u3002");
       return;
     }
     const modal = new ReconvertModal(
@@ -5089,7 +5272,7 @@ var VoxCraftPlugin = class extends import_obsidian7.Plugin {
   // ---- 接続先の切り替え ----
   // 接続先メニューを表示する。evt があればその位置、無ければリボン脇に出す。
   openEndpointMenu(evt) {
-    const menu = new import_obsidian7.Menu();
+    const menu = new import_obsidian8.Menu();
     const sel = this.settings.selection;
     menu.addItem(
       (i) => i.setTitle("\u81EA\u52D5\uFF08\u3064\u306A\u304C\u308B\u65B9\uFF09").setChecked(sel === AUTO).onClick(() => void this.setSelection(AUTO))
@@ -5125,7 +5308,7 @@ var VoxCraftPlugin = class extends import_obsidian7.Plugin {
     this.settings.selection = sel;
     await this.saveSettings();
     const label = sel === AUTO ? "\u81EA\u52D5\uFF08\u3064\u306A\u304C\u308B\u65B9\uFF09" : labelForUrl(this.settings, sel);
-    new import_obsidian7.Notice(`VoxCraft: \u63A5\u7D9A\u5148\u3092\u300C${label}\u300D\u306B\u3057\u307E\u3057\u305F\u3002`);
+    new import_obsidian8.Notice(`VoxCraft: \u63A5\u7D9A\u5148\u3092\u300C${label}\u300D\u306B\u3057\u307E\u3057\u305F\u3002`);
   }
   // 現在つながっている接続先（未接続なら設定上の第一候補）。辞書APIの宛先に使う。
   activeUrl() {
@@ -5148,7 +5331,7 @@ var VoxCraftPlugin = class extends import_obsidian7.Plugin {
     else
       delete this.settings.systemDeviceByEndpoint[key];
     await this.saveSettings();
-    new import_obsidian7.Notice(
+    new import_obsidian8.Notice(
       `VoxCraft: PC\u97F3\u58F0\u306E\u5165\u529B\u5148\u3092\u300C${device || "\u65E2\u5B9A\u306E\u51FA\u529B"}\u300D\u306B\u3057\u307E\u3057\u305F` + (this.recording ? "\uFF08\u73FE\u5728\u306E\u9332\u97F3\u306B\u306F\u5F71\u97FF\u305B\u305A\u3001\u6B21\u56DE\u304B\u3089\u9069\u7528\uFF09" : "")
     );
   }
@@ -5158,7 +5341,7 @@ var VoxCraftPlugin = class extends import_obsidian7.Plugin {
       return;
     this.settings.dictionarySetByEndpoint[key] = setId;
     await this.saveSettings();
-    new import_obsidian7.Notice(
+    new import_obsidian8.Notice(
       `VoxCraft: \u8F9E\u66F8\u30BB\u30C3\u30C8\u3092\u300C${setId}\u300D\u306B\u3057\u307E\u3057\u305F` + (this.recording ? "\uFF08\u73FE\u5728\u306E\u9332\u97F3\u306B\u306F\u5F71\u97FF\u305B\u305A\u3001\u6B21\u56DE\u304B\u3089\u9069\u7528\uFF09" : "")
     );
   }
@@ -5208,7 +5391,7 @@ var VoxCraftPlugin = class extends import_obsidian7.Plugin {
   async openDictionarySetModal() {
     const url = this.activeUrl();
     if (!url) {
-      new import_obsidian7.Notice("VoxCraft: \u63A5\u7D9A\u5148\u304C\u8A2D\u5B9A\u3055\u308C\u3066\u3044\u307E\u305B\u3093");
+      new import_obsidian8.Notice("VoxCraft: \u63A5\u7D9A\u5148\u304C\u8A2D\u5B9A\u3055\u308C\u3066\u3044\u307E\u305B\u3093");
       return;
     }
     new DictionarySetModal(
@@ -5221,22 +5404,22 @@ var VoxCraftPlugin = class extends import_obsidian7.Plugin {
   async openQuickAddModal() {
     const cm = this.cm && this.cm.dom.isConnected ? this.cm : this.getActiveCm();
     if (!cm) {
-      new import_obsidian7.Notice("VoxCraft: \u30CE\u30FC\u30C8\u3092\u7DE8\u96C6\u30E2\u30FC\u30C9\u3067\u958B\u3044\u3066\u304F\u3060\u3055\u3044");
+      new import_obsidian8.Notice("VoxCraft: \u30CE\u30FC\u30C8\u3092\u7DE8\u96C6\u30E2\u30FC\u30C9\u3067\u958B\u3044\u3066\u304F\u3060\u3055\u3044");
       return;
     }
     const selection = cm.state.selection.main;
     if (selection.empty) {
-      new import_obsidian7.Notice("VoxCraft: \u8AA4\u8A8D\u8B58\u3057\u305F\u8868\u8A18\u3092\u9078\u629E\u3057\u3066\u304B\u3089\u8F9E\u66F8\u8FFD\u52A0\u3092\u5B9F\u884C\u3057\u3066\u304F\u3060\u3055\u3044");
+      new import_obsidian8.Notice("VoxCraft: \u8AA4\u8A8D\u8B58\u3057\u305F\u8868\u8A18\u3092\u9078\u629E\u3057\u3066\u304B\u3089\u8F9E\u66F8\u8FFD\u52A0\u3092\u5B9F\u884C\u3057\u3066\u304F\u3060\u3055\u3044");
       return;
     }
     const observed = cm.state.doc.sliceString(selection.from, selection.to);
     if (observed.length > 128) {
-      new import_obsidian7.Notice("VoxCraft: \u9078\u629E\u304C\u9577\u3059\u304E\u307E\u3059\uFF08128\u6587\u5B57\u307E\u3067\uFF09");
+      new import_obsidian8.Notice("VoxCraft: \u9078\u629E\u304C\u9577\u3059\u304E\u307E\u3059\uFF08128\u6587\u5B57\u307E\u3067\uFF09");
       return;
     }
     const url = this.activeUrl();
     if (!url) {
-      new import_obsidian7.Notice("VoxCraft: \u63A5\u7D9A\u5148\u304C\u8A2D\u5B9A\u3055\u308C\u3066\u3044\u307E\u305B\u3093");
+      new import_obsidian8.Notice("VoxCraft: \u63A5\u7D9A\u5148\u304C\u8A2D\u5B9A\u3055\u308C\u3066\u3044\u307E\u305B\u3093");
       return;
     }
     try {
@@ -5250,13 +5433,13 @@ var VoxCraftPlugin = class extends import_obsidian7.Plugin {
         cm.state.doc.toString(),
         async (from, to) => {
           const result = await this.addReplacementDirect(url, from, to);
-          new import_obsidian7.Notice(
+          new import_obsidian8.Notice(
             result.created ? `VoxCraft: \u8F9E\u66F8\u306B\u767B\u9332\u3057\u307E\u3057\u305F \u2014 ${from} \u2192 ${to}\uFF08\u6B21\u56DE\u306E\u9332\u97F3\u304B\u3089\u53CD\u6620\uFF09` : `VoxCraft: \u3059\u3067\u306B\u540C\u3058\u767B\u9332\u304C\u3042\u308A\u307E\u3059 \u2014 ${from} \u2192 ${to}`
           );
         }
       ).open();
     } catch (error) {
-      new import_obsidian7.Notice(`VoxCraft: \u8F9E\u66F8\u3092\u6E96\u5099\u3067\u304D\u307E\u305B\u3093 \u2014 ${error instanceof Error ? error.message : error}`, 8e3);
+      new import_obsidian8.Notice(`VoxCraft: \u8F9E\u66F8\u3092\u6E96\u5099\u3067\u304D\u307E\u305B\u3093 \u2014 ${error instanceof Error ? error.message : error}`, 8e3);
     }
   }
   // 育てた辞書を、目の前のノートへ当て直す。
@@ -5269,12 +5452,12 @@ var VoxCraftPlugin = class extends import_obsidian7.Plugin {
   async applyDictionaryToNote() {
     const cm = this.getActiveCm();
     if (!cm) {
-      new import_obsidian7.Notice("VoxCraft: \u30CE\u30FC\u30C8\u3092\u7DE8\u96C6\u30E2\u30FC\u30C9\u3067\u958B\u3044\u3066\u304F\u3060\u3055\u3044\u3002");
+      new import_obsidian8.Notice("VoxCraft: \u30CE\u30FC\u30C8\u3092\u7DE8\u96C6\u30E2\u30FC\u30C9\u3067\u958B\u3044\u3066\u304F\u3060\u3055\u3044\u3002");
       return;
     }
     const url = this.activeUrl();
     if (!url) {
-      new import_obsidian7.Notice("VoxCraft: \u63A5\u7D9A\u5148\u304C\u8A2D\u5B9A\u3055\u308C\u3066\u3044\u307E\u305B\u3093");
+      new import_obsidian8.Notice("VoxCraft: \u63A5\u7D9A\u5148\u304C\u8A2D\u5B9A\u3055\u308C\u3066\u3044\u307E\u305B\u3093");
       return;
     }
     const sel = cm.state.selection.main;
@@ -5282,7 +5465,7 @@ var VoxCraftPlugin = class extends import_obsidian7.Plugin {
     const to = sel.empty ? cm.state.doc.length : sel.to;
     const text = cm.state.doc.sliceString(from, to);
     if (!text.trim()) {
-      new import_obsidian7.Notice("VoxCraft: \u5F53\u3066\u308B\u672C\u6587\u304C\u3042\u308A\u307E\u305B\u3093\u3002");
+      new import_obsidian8.Notice("VoxCraft: \u5F53\u3066\u308B\u672C\u6587\u304C\u3042\u308A\u307E\u305B\u3093\u3002");
       return;
     }
     const scope = sel.empty ? "\u30CE\u30FC\u30C8\u5168\u4F53" : `\u9078\u629E\u7BC4\u56F2\uFF08${text.length}\u5B57\uFF09`;
@@ -5292,19 +5475,19 @@ var VoxCraftPlugin = class extends import_obsidian7.Plugin {
         this.dictionarySetIdFor(url)
       );
       if (pairs.length === 0) {
-        new import_obsidian7.Notice("VoxCraft: \u8F9E\u66F8\u306B\u767B\u9332\u304C\u3042\u308A\u307E\u305B\u3093\u3002");
+        new import_obsidian8.Notice("VoxCraft: \u8F9E\u66F8\u306B\u767B\u9332\u304C\u3042\u308A\u307E\u305B\u3093\u3002");
         return;
       }
       new ApplyDictionaryModal(this.app, scope, text, pairs, setName, (replaced) => {
         if (replaced === text) {
-          new import_obsidian7.Notice("VoxCraft: \u5909\u66F4\u306F\u3042\u308A\u307E\u305B\u3093\u3067\u3057\u305F\u3002");
+          new import_obsidian8.Notice("VoxCraft: \u5909\u66F4\u306F\u3042\u308A\u307E\u305B\u3093\u3067\u3057\u305F\u3002");
           return;
         }
         cm.dispatch({ changes: { from, to, insert: replaced } });
-        new import_obsidian7.Notice("VoxCraft: \u8F9E\u66F8\u3092\u5F53\u3066\u307E\u3057\u305F\uFF08\u53D6\u308A\u6D88\u3057\u306F Ctrl+Z\uFF09");
+        new import_obsidian8.Notice("VoxCraft: \u8F9E\u66F8\u3092\u5F53\u3066\u307E\u3057\u305F\uFF08\u53D6\u308A\u6D88\u3057\u306F Ctrl+Z\uFF09");
       }).open();
     } catch (error) {
-      new import_obsidian7.Notice(
+      new import_obsidian8.Notice(
         `VoxCraft: \u8F9E\u66F8\u3092\u53D6\u5F97\u3067\u304D\u307E\u305B\u3093 \u2014 ${error instanceof Error ? error.message : error}`,
         8e3
       );
@@ -5313,7 +5496,7 @@ var VoxCraftPlugin = class extends import_obsidian7.Plugin {
   openRecordingsModal() {
     const url = this.activeUrl();
     if (!url) {
-      new import_obsidian7.Notice("VoxCraft: \u63A5\u7D9A\u5148\u304C\u8A2D\u5B9A\u3055\u308C\u3066\u3044\u307E\u305B\u3093");
+      new import_obsidian8.Notice("VoxCraft: \u63A5\u7D9A\u5148\u304C\u8A2D\u5B9A\u3055\u308C\u3066\u3044\u307E\u305B\u3093");
       return;
     }
     new RecordingsModal(this.app, url).open();
@@ -5321,7 +5504,7 @@ var VoxCraftPlugin = class extends import_obsidian7.Plugin {
   openDictModal() {
     const url = this.activeUrl();
     if (!url) {
-      new import_obsidian7.Notice("VoxCraft: \u63A5\u7D9A\u5148\u304C\u8A2D\u5B9A\u3055\u308C\u3066\u3044\u307E\u305B\u3093");
+      new import_obsidian8.Notice("VoxCraft: \u63A5\u7D9A\u5148\u304C\u8A2D\u5B9A\u3055\u308C\u3066\u3044\u307E\u305B\u3093");
       return;
     }
     new DictModal(this.app, url).open();
@@ -5333,7 +5516,7 @@ var VoxCraftPlugin = class extends import_obsidian7.Plugin {
     if (((_a = this.transcriptView) == null ? void 0 : _a.file) === this.transcriptFile && this.transcriptFile && ((_b = this.cm) == null ? void 0 : _b.dom.isConnected) && this.transcriptView.editor.cm === this.cm)
       return true;
     if (this.recording) {
-      new import_obsidian7.Notice("VoxCraft: \u97F3\u58F0\u30E1\u30E2\u306E\u7DE8\u96C6\u753B\u9762\u304C\u9589\u3058\u3089\u308C\u305F\u305F\u3081\u505C\u6B62\u3057\u307E\u3059\u3002\u672A\u53CD\u6620\u306E\u97F3\u58F0\u306F\u4FDD\u5B58\u9332\u97F3\u304B\u3089\u5FA9\u65E7\u3067\u304D\u307E\u3059\u3002", 8e3);
+      new import_obsidian8.Notice("VoxCraft: \u97F3\u58F0\u30E1\u30E2\u306E\u7DE8\u96C6\u753B\u9762\u304C\u9589\u3058\u3089\u308C\u305F\u305F\u3081\u505C\u6B62\u3057\u307E\u3059\u3002\u672A\u53CD\u6620\u306E\u97F3\u58F0\u306F\u4FDD\u5B58\u9332\u97F3\u304B\u3089\u5FA9\u65E7\u3067\u304D\u307E\u3059\u3002", 8e3);
       this.stopRecording();
     }
     return false;
@@ -5341,7 +5524,7 @@ var VoxCraftPlugin = class extends import_obsidian7.Plugin {
   // アクティブな Markdown エディタの CodeMirror6 ビューを得る。
   getActiveCm() {
     var _a;
-    const view = this.app.workspace.getActiveViewOfType(import_obsidian7.MarkdownView);
+    const view = this.app.workspace.getActiveViewOfType(import_obsidian8.MarkdownView);
     const editor = view == null ? void 0 : view.editor;
     return (_a = editor == null ? void 0 : editor.cm) != null ? _a : null;
   }
@@ -5357,6 +5540,64 @@ var VoxCraftPlugin = class extends import_obsidian7.Plugin {
     const filled = Math.max(0, Math.min(segs, Math.round(level * 40)));
     const bar = "\u2588".repeat(filled) + "\u2591".repeat(segs - filled);
     this.setStatus(this.pendingRespeak ? `\u8A00\u3044\u76F4\u3057\u5F85\u3061 ${bar}` : `${this.idleStatus()} ${bar}`);
+  }
+  // ストリーミング速報（表示専用）。本文への挿入は従来どおり chunk が行うため、
+  // ここは「今の発言をすぐ読み返す」ための表示に限る。
+  // 主表示は専用ペイン（選択・コピー・履歴が可能）。ステータスバーは目安表示。
+  showStreamPreview(text, msg) {
+    if (!text)
+      return;
+    if (msg.final) {
+      this.streamStore.appendFinal(text);
+    } else {
+      this.streamStore.setProvisional(text);
+    }
+    if (!this.streamPaneOpened) {
+      this.streamPaneOpened = true;
+      void this.ensureStreamPane();
+    }
+    if (!this.streamEl)
+      return;
+    const tail = text.length > 60 ? `\u2026${text.slice(-60)}` : text;
+    this.streamEl.setText(`\u901F\u5831: ${tail}`);
+    this.streamEl.style.display = "";
+    if (!msg.final) {
+      this.streamEl.setAttribute("title", text);
+    }
+  }
+  async ensureStreamPane() {
+    const existing = this.app.workspace.getLeavesOfType(STREAM_VIEW_TYPE);
+    if (existing.length > 0) {
+      await this.app.workspace.revealLeaf(existing[0]);
+      return;
+    }
+    const leaf = this.app.workspace.getRightLeaf(false);
+    if (!leaf)
+      return;
+    await leaf.setViewState({ type: STREAM_VIEW_TYPE, active: true });
+    await this.app.workspace.revealLeaf(leaf);
+  }
+  async toggleStreamPane() {
+    const existing = this.app.workspace.getLeavesOfType(STREAM_VIEW_TYPE);
+    if (existing.length > 0) {
+      existing.forEach((leaf) => leaf.detach());
+      this.streamPaneOpened = false;
+      return;
+    }
+    this.streamPaneOpened = true;
+    await this.ensureStreamPane();
+  }
+  hideStreamPreview() {
+    if (this.streamEl)
+      this.streamEl.style.display = "none";
+  }
+  // 完全オフライン設定時、Google CGI を使う再変換を読込側から止める。
+  // サーバー側の VOXCRAFT_OFFLINE と二重に効かせる（fail-closed）。
+  offlineBlocked() {
+    if (!this.settings.offlineMode)
+      return false;
+    new import_obsidian8.Notice("VoxCraft: \u5B8C\u5168\u30AA\u30D5\u30E9\u30A4\u30F3\u8A2D\u5B9A\u306E\u305F\u3081\u518D\u5909\u63DB\uFF08Google CGI\uFF09\u306F\u4F7F\u3048\u307E\u305B\u3093\u3002");
+    return true;
   }
   setStatus(text) {
     this.statusEl.setText(`\u{1F399} VoxCraft: ${text}`);

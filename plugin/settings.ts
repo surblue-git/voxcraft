@@ -18,6 +18,7 @@ export interface VoxCraftSettings {
     systemDeviceByEndpoint: Record<string, string>;  // 接続先URLごとのPC音声の入力先（空=既定の出力）
     transcribeLanguage: TranscribeLanguage; // 文字起こしの言語。口述には効かない
     transcribeLowLatency: boolean;
+    offlineMode: boolean; // 完全オフライン。再変換(Google CGI)を使わない
     transcribeFolder: string;
     stripJaAlnumSpace: boolean; // 日本語と英数字の間の半角スペース除去
     symbolDictation: boolean;   // 「まる」等の記号読み上げ
@@ -43,6 +44,7 @@ export const DEFAULT_SETTINGS: VoxCraftSettings = {
     // 選ばせるほど当たらない設定なので、既定で正しく動くほうを選ぶ。
     transcribeLanguage: "auto",
     transcribeLowLatency: true,
+    offlineMode: false,
     transcribeFolder: "音声メモ",
     stripJaAlnumSpace: true,
     symbolDictation: true,
@@ -275,6 +277,19 @@ export class VoxCraftSettingTab extends PluginSettingTab {
                 });
             });
 
+        new Setting(containerEl)
+            .setName("完全オフラインで文字起こし")
+            .setDesc(
+                "自宅サーバーへ接続せず、このPC（localhost）の認識サーバーだけで完結させます。" +
+                "再変換（Google CGI）は使えなくなります（読みだけの候補になります）。" +
+                "外出先や通信不良の会場で、未公開の取材音声を外に出さないための設定です。" +
+                "サーバー側でも VOXCRAFT_OFFLINE=1 と VOXCRAFT_STREAM_PREVIEW=1 を併せて設定してください。"
+            )
+            .addToggle((t) => t.setValue(this.plugin.settings.offlineMode).onChange(async (v) => {
+                this.plugin.settings.offlineMode = v;
+                await this.plugin.saveSettings();
+            }));
+
         // ---- エンドポイント一覧の編集 ----
         containerEl.createEl("h3", { text: "接続先の候補（エンドポイント）" });
         containerEl.createEl("p", {
@@ -377,6 +392,7 @@ export class VoxCraftSettingTab extends PluginSettingTab {
                     }
                     statusEl.setText("確認中…");
                     const lines: string[] = [];
+                    let failed = false;
                     for (const url of urls) {
                         try {
                             const h = await fetchHealth(url);
@@ -388,11 +404,19 @@ export class VoxCraftSettingTab extends PluginSettingTab {
                                 (h.dictError ? ` / ⚠ 辞書エラー: ${h.dictError}` : "")
                             );
                         } catch (e) {
+                            failed = true;
                             lines.push(
                                 `❌ ${labelForUrl(this.plugin.settings, url)} (${httpBase(url)}) — ` +
                                 `応答なし（${e instanceof Error ? e.message : e}）`
                             );
                         }
+                    }
+                    if (failed) {
+                        lines.push(
+                            "→ 自宅PCで server/start-server.bat をダブルクリックして起動してください " +
+                            "（または server で .\\control.ps1 start）。外出先でも落ちないよう常駐させる場合は " +
+                            ".\\install-supervisor.ps1 で監視を登録。"
+                        );
                     }
                     statusEl.setText(lines.join("\n"));
                     statusEl.style.whiteSpace = "pre-wrap";

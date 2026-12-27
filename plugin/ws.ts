@@ -45,12 +45,13 @@ export interface DictionaryDiagnostic {
 
 export interface ServerMessage {
     type: "ready" | "started" | "chunk" | "refinement" | "stopped" |
-        "reconvert" | "error" | "warning" | "partial" | "session" | "level" | "probe";
+        "reconvert" | "error" | "warning" | "partial" | "session" | "level" | "probe" | "stream";
     code?: string; // warning の種別（"no_audio" 等）
     text?: string;
     // 口述チャンクの通し番号。probe（コマンド先読み）と chunk が同じ番号で対応する。
     seq?: number;
     reason?: string;
+    final?: boolean; // stream 速報の確定/仮説の区別
     reading?: string;
     segments?: { reading: string; candidates: string[] }[];
     online?: boolean;
@@ -89,6 +90,8 @@ export interface WsHandlers {
     onProbe?: (text: string, msg: ServerMessage) => void;
     onChunk?: (text: string, msg: ServerMessage) => void;
     onRefinement?: (text: string, msg: ServerMessage) => void;
+    // ストリーミング速報（表示専用。本文には chunk が入る）。
+    onStream?: (text: string, msg: ServerMessage) => void;
     onSession?: (id: string) => void;
     onReconvert?: (msg: ServerMessage) => void;
     onStopped?: (reason?: string) => void;
@@ -256,6 +259,9 @@ export class AsrSocket {
                 break;
             case "refinement":
                 this.handlers.onRefinement?.(msg.text || "", msg);
+                break;
+            case "stream":
+                this.handlers.onStream?.(msg.text || "", msg);
                 break;
             case "session":
                 if (msg.session) this.handlers.onSession?.(msg.session);

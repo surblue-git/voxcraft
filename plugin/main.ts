@@ -68,6 +68,7 @@ import { keyboardExtension, isKeyboardSuppressed, setKeyboardSuppressed } from "
 import { DictationToolbar } from "./toolbar";
 import { ScreenWakeLock } from "./wakelock";
 import { createAudioMemo } from "./transcribe-note";
+import { STREAM_VIEW_TYPE, StreamPreviewView, StreamStore } from "./stream-pane";
 
 // 右クリック相当（Mac では Ctrl+クリックも）か。メニュー用の操作なので録音トグルからは除外する。
 function isSecondaryClick(evt: MouseEvent): boolean {
@@ -150,6 +151,9 @@ export default class VoxCraftPlugin extends Plugin {
     // 文字起こし中にWebSocketが予期せず切れたときの自動再接続（モード分離: 口述には無関係）。
     private reconnecting = false;
     private statusEl: HTMLElement;
+    private streamEl: HTMLElement;
+    private streamStore = new StreamStore();
+    private streamPaneOpened = false;
     private ribbonEl: HTMLElement;
 
     // 口述対象として録音開始時に固定するエディタ（背面作業やノート切替の影響を受けない）。
@@ -250,6 +254,21 @@ export default class VoxCraftPlugin extends Plugin {
 
         this.statusEl = this.addStatusBarItem();
         this.setStatus("停止中");
+        // ストリーミング速報の表示専用アイテム（本文には入らない）。
+        this.streamEl = this.addStatusBarItem();
+        this.streamEl.style.display = "none";
+        this.streamEl.style.maxWidth = "38vw";
+        this.streamEl.style.overflow = "hidden";
+        this.streamEl.style.textOverflow = "ellipsis";
+        this.streamEl.style.whiteSpace = "nowrap";
+
+        // 速報ペイン（右サイドバー）。初回の速報受信時に自動で開く。
+        this.registerView(STREAM_VIEW_TYPE, (leaf) => new StreamPreviewView(leaf, this.streamStore));
+        this.addCommand({
+            id: "toggle-stream-pane",
+            name: "速報ペインを開く/閉じる",
+            callback: () => void this.toggleStreamPane(),
+        });
 
         // icon は主にモバイルのツールバー用。未指定だと「?」で並ぶ。
         this.addCommand({
@@ -464,7 +483,8 @@ export default class VoxCraftPlugin extends Plugin {
             const tried = urls.map((u) => labelForUrl(this.settings, u)).join(" / ");
             new Notice(
                 `VoxCraft: サーバーに接続できません（${tried}）。` +
-                "認識サーバーが起動しているか、接続先の設定を確認してください。"
+                "自宅PCで server/start-server.bat をダブルクリックして起動し、" +
+                "「設定 → サーバーの状態 → 接続確認」で確認してください。"
             );
             this.socket = null;
             this.starting = false;
@@ -706,6 +726,7 @@ export default class VoxCraftPlugin extends Plugin {
                 this.handleChunk(text, msg);
             },
             onRefinement: (text, msg) => this.handleTranscribeRefinement(text, msg),
+            onStream: (text, msg) => this.showStreamPreview(text, msg),
             onLevel: (level) => this.showLevel(level),
             onStopped: (reason) => this.handleServerStopped(reason),
             onReconvert: (msg) => this.handleReconvert(msg),
@@ -820,6 +841,8 @@ export default class VoxCraftPlugin extends Plugin {
         await this.wakeLock.release();
         this.ribbonEl?.removeClass("voxcraft-recording");
         this.hideToolbar();
+        this.hideStreamPreview();
+        this.streamPaneOpened = false; // ペイン自体は開いたまま（停止後も読み返せる）
         this.refreshKeyboardSuppression();
         await this.recorder?.stop();
         this.recorder = null;
@@ -1540,6 +1563,7 @@ export default class VoxCraftPlugin extends Plugin {
     // A の読みから得た変換候補（誤変換の表記もここに現れやすい）で文書を探し、
     // 見つかった箇所を候補モーダルで置き換える。
     private async reconvertByTarget(target: string): Promise<void> {
+        if (this.offlineBlocked()) return;
         const cm = this.cm && this.cm.dom.isConnected ? this.cm : this.getActiveCm();
         if (!cm) return;
         const url = this.activeUrl();
@@ -1663,6 +1687,7 @@ export default class VoxCraftPlugin extends Plugin {
     // 選択範囲の再変換: タッチ/マウスで選んだ誤変換を候補から直す。
     // REST 経由なので録音していなくても使える（外来語・英字ミスの確実な逃げ道）。
     private async reconvertSelection(): Promise<void> {
+        if (this.offlineBlocked()) return;
         const cm = this.cm && this.cm.dom.isConnected ? this.cm : this.getActiveCm();
         if (!cm) {
             new Notice("VoxCraft: ノートを編集モードで開いてください。");
@@ -1746,6 +1771,7 @@ export default class VoxCraftPlugin extends Plugin {
     // タップ位置を含む文節を出す。窓を切って送るのは、Google CGI が読み53字を
     // 超えると何も返さないためだけではなく、短いほうが分割も応答も素直だから。
     private async reconvertAtPosition(cm: EditorView, pos: number): Promise<void> {
+        if (this.offlineBlocked()) return;
         const range = dictatedRangeAt(cm, pos);
         const url = this.activeUrl();
         if (!range || !url) return;
@@ -1833,6 +1859,7 @@ export default class VoxCraftPlugin extends Plugin {
         range: { from: number; to: number },
         bounds: { from: number; to: number }[]
     ): Promise<void> {
+        if (this.offlineBlocked()) return;
         const url = this.activeUrl();
         if (!url) return;
         const text = cm.state.doc.sliceString(range.from, range.to);
@@ -2125,7 +2152,8 @@ export default class VoxCraftPlugin extends Plugin {
         let hit = this.findLastSurface(cm, [target]);
         if (!hit) {
             const url = this.activeUrl();
-            if (url) {
+            // オフライン時は候補取得（Google CGI）だけを飛ばし、表層検索は続ける。
+            if (url && !this.settings.offlineMode) {
                 this.setStatus("言い直す場所を探しています…");
                 try {
                     const payload = await fetchReconvert(
@@ -2216,6 +2244,7 @@ export default class VoxCraftPlugin extends Plugin {
         text: string,
         cm: EditorView
     ): Promise<void> {
+        if (this.settings.offlineMode) return; // 自動提案側は通知なしで止める
         const url = this.activeUrl();
         if (!url) return;
         this.setStatus("変換候補を取得中…");
@@ -2286,6 +2315,7 @@ export default class VoxCraftPlugin extends Plugin {
     // ---- 変換戻し ----
 
     private requestReconvert(): void {
+        if (this.offlineBlocked()) return;
         const cm = this.cm;
         const last = this.chunks[this.chunks.length - 1];
         if (!cm || !cm.dom.isConnected) {
@@ -2645,6 +2675,64 @@ export default class VoxCraftPlugin extends Plugin {
         const bar = "█".repeat(filled) + "░".repeat(segs - filled);
         // 言い直し待ちの間は、メーター表示でその状態が消えないようにする。
         this.setStatus(this.pendingRespeak ? `言い直し待ち ${bar}` : `${this.idleStatus()} ${bar}`);
+    }
+
+    // ストリーミング速報（表示専用）。本文への挿入は従来どおり chunk が行うため、
+    // ここは「今の発言をすぐ読み返す」ための表示に限る。
+    // 主表示は専用ペイン（選択・コピー・履歴が可能）。ステータスバーは目安表示。
+    private showStreamPreview(text: string, msg: ServerMessage): void {
+        if (!text) return;
+        if (msg.final) {
+            this.streamStore.appendFinal(text);
+        } else {
+            this.streamStore.setProvisional(text);
+        }
+        if (!this.streamPaneOpened) {
+            this.streamPaneOpened = true;
+            void this.ensureStreamPane();
+        }
+        if (!this.streamEl) return;
+        const tail = text.length > 60 ? `…${text.slice(-60)}` : text;
+        this.streamEl.setText(`速報: ${tail}`);
+        this.streamEl.style.display = "";
+        if (!msg.final) {
+            this.streamEl.setAttribute("title", text);
+        }
+    }
+
+    private async ensureStreamPane(): Promise<void> {
+        const existing = this.app.workspace.getLeavesOfType(STREAM_VIEW_TYPE);
+        if (existing.length > 0) {
+            await this.app.workspace.revealLeaf(existing[0]);
+            return;
+        }
+        const leaf = this.app.workspace.getRightLeaf(false);
+        if (!leaf) return;
+        await leaf.setViewState({ type: STREAM_VIEW_TYPE, active: true });
+        await this.app.workspace.revealLeaf(leaf);
+    }
+
+    private async toggleStreamPane(): Promise<void> {
+        const existing = this.app.workspace.getLeavesOfType(STREAM_VIEW_TYPE);
+        if (existing.length > 0) {
+            existing.forEach((leaf) => leaf.detach());
+            this.streamPaneOpened = false;
+            return;
+        }
+        this.streamPaneOpened = true;
+        await this.ensureStreamPane();
+    }
+
+    private hideStreamPreview(): void {
+        if (this.streamEl) this.streamEl.style.display = "none";
+    }
+
+    // 完全オフライン設定時、Google CGI を使う再変換を読込側から止める。
+    // サーバー側の VOXCRAFT_OFFLINE と二重に効かせる（fail-closed）。
+    private offlineBlocked(): boolean {
+        if (!this.settings.offlineMode) return false;
+        new Notice("VoxCraft: 完全オフライン設定のため再変換（Google CGI）は使えません。");
+        return true;
     }
 
     private setStatus(text: string): void {

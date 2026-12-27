@@ -1,13 +1,18 @@
 {
   "name": "voxcraft-obsidian",
-  "version": "0.24.0",
+  "version": "0.25.0-beta.1",
   "description": "Voice input for Obsidian backed by a local Whisper server (Japanese long-form dictation).",
   "main": "main.js",
   "scripts": {
     "dev": "node esbuild.config.mjs",
     "build": "node esbuild.config.mjs production"
   },
-  "keywords": ["obsidian", "voice-input", "whisper", "japanese"],
+  "keywords": [
+    "obsidian",
+    "voice-input",
+    "whisper",
+    "japanese"
+  ],
   "author": "",
   "license": "MIT",
   "devDependencies": {

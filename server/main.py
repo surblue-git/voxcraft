@@ -69,6 +69,7 @@ from recording import (
     list_sessions,
     load_slice,
 )
+from refiner import get_refiner, last_refine_ms, set_last_refine_ms
 from punctuate import available as punctuation_available
 from punctuate import to_reading
 from reconvert import reconvert
@@ -133,6 +134,10 @@ def health() -> dict:
         "systemChunkSeconds": config.system_join_sec,
         "systemRefineEnabled": config.system_refine_enabled,
         "systemRefineWindowSeconds": config.system_refine_window_sec,
+        "refiner": config.refiner,
+        "refinerLastMs": last_refine_ms(),
+        "offline": config.offline,
+        "streamPreview": config.stream_preview,
         "dictError": get_error(),
     }
 
@@ -732,6 +737,9 @@ async def ws_endpoint(ws: WebSocket) -> None:
     audio_ring = AudioRingBuffer(max(1, int(config.retry_buffer_sec * config.sample_rate)))
     suppressor = _new_suppressor()
     denoise_reported = False
+    # ストリーミング速報プレビュー（表示専用。本文への挿入は従来どおり chunk が行う）。
+    preview_queue: asyncio.Queue | None = None
+    preview_task: asyncio.Task | None = None
     last_source_chunk_end = 0
     silence_tracker: SilenceTracker | None = None
     auto_stop_task: asyncio.Task | None = None
@@ -1005,12 +1013,28 @@ async def ws_endpoint(ws: WebSocket) -> None:
                 probs, min_confidence=config.language_detect_min_confidence
             )
         refine_english = refine_language == "en"
-        result = await _transcribe_chunk(
-            audio,
-            replace(AsrOptions.refinement(), language=refine_language),
-            dictionary,
-            hq=True,
-        )
+        # 補正エンジンは VOXCRAFT_REFINER で切り替える。既定 ("whisper") は従来パスと同一で、
+        # それ以外（nemotron 等）のときだけ Refiner 経由にする。
+        import time as _time
+
+        _t0 = _time.perf_counter()
+        if (config.refiner or "whisper").lower() == "whisper":
+            result = await _transcribe_chunk(
+                audio,
+                replace(AsrOptions.refinement(), language=refine_language),
+                dictionary,
+                hq=True,
+            )
+        else:
+            _refiner = get_refiner()
+            # Nemotron には hotwords を渡さない（ホットワードは現行パッケージでは無効で、
+            # 辞書置換は下の postprocess で行う）。
+            result = await asyncio.to_thread(
+                _refiner.refine, audio,
+                language=refine_language, hotwords=None,
+                hallucinations=dictionary.hallucinations,
+            )
+        set_last_refine_ms(round((_time.perf_counter() - _t0) * 1000))
         raw_text = result.text
         if raw_text:
             evidence = speech_evidence(
@@ -1032,7 +1056,12 @@ async def ws_endpoint(ws: WebSocket) -> None:
             symbol_dictation=False,
             replacements=None if refine_english else dictionary.replacement_plan,
             symbols=dictionary.symbols,
-            auto_punctuate=punctuate and not refine_english,
+            # Nemotron は句読点を内蔵するため二重付与になる sudachipy 自動句読点は外す。
+            # Whisper（既定）のときは従来どおり。
+            auto_punctuate=(
+                punctuate and not refine_english
+                and (config.refiner or "whisper").lower() != "nemotron"
+            ),
         )
         if not text:
             print(
@@ -1195,12 +1224,60 @@ async def ws_endpoint(ws: WebSocket) -> None:
             put(joiner.push(chunk) if joiner is not None else [chunk])
             last_source_chunk_end = max(last_source_chunk_end, chunk.end)
 
+    async def preview_consumer() -> None:
+        """Nemotron の速報仮説を stream メッセージで送る（表示専用）。
+
+        失敗しても文字起こし本体には影響させない（音声はキュー経由で受け取るため、
+        遅延しても受信ループは止まらない。満杯時はプレビュー側を落とす）。
+        """
+        from refiner import NemotronStreamer
+
+        streamer = NemotronStreamer(config.nemotron_model_dir,
+                                    config.nemotron_threads)
+        buf = np.empty(0, dtype=np.float32)
+        step = int(config.sample_rate * 0.56)
+        try:
+            lang = (transcribe_language if transcribe_language in ("ja", "en")
+                    else config.language)
+            await asyncio.to_thread(streamer.begin, lang)
+            while True:
+                pcm = await preview_queue.get()
+                buf = np.concatenate([buf, pcm]) if buf.size else pcm
+                while buf.size >= step:
+                    chunk, buf = buf[:step], buf[step:]
+                    for text, is_final in await asyncio.to_thread(
+                            streamer.feed, chunk):
+                        await ws.send_text(json.dumps({
+                            "type": "stream", "text": text, "final": is_final,
+                        }))
+        except asyncio.CancelledError:
+            raise
+        except Exception as exc:  # noqa: BLE001 - プレビューは補助。本体は続ける。
+            print(f"[VoxCraft] ストリーミング速報プレビューを終了: {exc}")
+            try:
+                await ws.send_text(json.dumps({
+                    "type": "warning", "code": "stream_unavailable",
+                    "message": "速報プレビューが使えません（本文の文字起こしは継続します）",
+                }))
+            except Exception:
+                pass
+
     async def accept_audio(pcm: np.ndarray, *, report_level: bool = False) -> None:
         """全音源を共通の保存・VAD・認識経路へ入れる。"""
-        nonlocal last_source_level_at
+        nonlocal last_source_level_at, preview_queue, preview_task
         if pcm.size == 0:
             return
         audio_ring.append(pcm)
+        # 速報プレビューへも同じ音声を分岐する（文字起こし・有効時のみ）。
+        if config.stream_preview and mode == "transcribe":
+            if preview_queue is None:
+                preview_queue = asyncio.Queue(maxsize=400)
+            if preview_task is None or preview_task.done():
+                preview_task = asyncio.create_task(preview_consumer())
+            try:
+                preview_queue.put_nowait(pcm.copy())
+            except asyncio.QueueFull:
+                pass  # プレビューが遅れた分は落とす（本文経路を止めない）
         # 無音も含めて全部渡す（無音区間こそノイズ推定の材料）。
         # 口述は挙動を変えないので、文字起こしのときだけ測る。
         if mode == "transcribe" and config.denoise:
@@ -1684,6 +1761,8 @@ async def ws_endpoint(ws: WebSocket) -> None:
         except Exception:
             pass
     finally:
+        if preview_task is not None:
+            preview_task.cancel()
         if auto_stop_task is not None:
             auto_stop_task.cancel()
         try:

@@ -1,0 +1,9 @@
+.venv/
+.venv-ov/
+.venv-export/
+models-ov/
+models/
+models-src/
+__pycache__/
+*.json.log
+bench-*.json

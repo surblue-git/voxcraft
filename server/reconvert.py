@@ -501,7 +501,7 @@ def reconvert(
     # 候補が取れなかったときの形。位置は全体を1つの文節として返す。
     whole = [{"start": 0, "end": len(text), "reading": hira, "candidates": [text]}]
 
-    if not config.use_google_cgi or not hira:
+    if config.offline or not config.use_google_cgi or not hira:
         result["segments"] = whole
         return result
 

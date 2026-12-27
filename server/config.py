@@ -180,6 +180,20 @@ class Config:
     # 停止時の端数は短すぎると幻覚が増えるため、この長さ以上だけ補正する。
     system_refine_min_sec: float = float(_env("VOXCRAFT_SYSTEM_REFINE_MIN_SEC", "8.0"))
 
+    # --- ローカル補正エンジン（文字起こしの30秒補正専用） ---
+    # "whisper"（既定）= 従来どおり hq_transcriber による補正で挙動不変。
+    # "nemotron" = sherpa-onnx の Nemotron Streaming で補正する（VAIO等のローカル運用用）。
+    # どちらも emit_refinement の中だけで切り替わり、口述・速報には影響しない。
+    refiner: str = _env("VOXCRAFT_REFINER", "whisper")
+    # Nemotron モデルフォルダ（encoder.int8.onnx 等がある sherpa-onnx パッケージ）。
+    nemotron_model_dir: str = _env("VOXCRAFT_NEMOTRON_MODEL_DIR", "")
+    nemotron_threads: int = int(_env("VOXCRAFT_NEMOTRON_THREADS", "2"))
+    # 完全オフライン運転。1 のとき再変換は Google CGI を呼ばず読みだけ返す。
+    offline: bool = _env("VOXCRAFT_OFFLINE", "0") == "1"
+    # ストリーミング速報プレビュー（Nemotron の partial を stream メッセージで送る）。
+    # 文字起こしモード専用で、本文への挿入は従来どおり chunk が行う（表示専用）。
+    stream_preview: bool = _env("VOXCRAFT_STREAM_PREVIEW", "0") == "1"
+
     # --- 欠落区間の選択的自動再認識（文字起こし専用） ---
     # VADが捨てた区間がこれ以上続き、かつ下の音声根拠を満たす場合だけ再認識する。
     # ほぼ無音の相談・マイク離席は無理に文字化せず、従来どおり欠落として残す。
