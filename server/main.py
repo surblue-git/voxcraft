@@ -69,7 +69,7 @@ from recording import (
     list_sessions,
     load_slice,
 )
-from refiner import get_refiner, last_refine_ms, set_last_refine_ms
+from refiner import denoise_audio, get_refiner, last_refine_ms, set_last_refine_ms
 from punctuate import available as punctuation_available
 from punctuate import to_reading
 from reconvert import reconvert
@@ -1018,9 +1018,12 @@ async def ws_endpoint(ws: WebSocket) -> None:
         import time as _time
 
         _t0 = _time.perf_counter()
+        # 補正にもノイズ減算を掛けるかは VOXCRAFT_REFINE_DENOISE で選ぶ（既定OFF=従来どおり）。
+        refine_audio = (await asyncio.to_thread(denoise_audio, audio)
+                        if config.refine_denoise else audio)
         if (config.refiner or "whisper").lower() == "whisper":
             result = await _transcribe_chunk(
-                audio,
+                refine_audio,
                 replace(AsrOptions.refinement(), language=refine_language),
                 dictionary,
                 hq=True,
@@ -1030,7 +1033,7 @@ async def ws_endpoint(ws: WebSocket) -> None:
             # Nemotron には hotwords を渡さない（ホットワードは現行パッケージでは無効で、
             # 辞書置換は下の postprocess で行う）。
             result = await asyncio.to_thread(
-                _refiner.refine, audio,
+                _refiner.refine, refine_audio,
                 language=refine_language, hotwords=None,
                 hallucinations=dictionary.hallucinations,
             )
@@ -1248,6 +1251,13 @@ async def ws_endpoint(ws: WebSocket) -> None:
                     chunk, buf = buf[:step], buf[step:]
                     for text, is_final in await asyncio.to_thread(
                             streamer.feed, chunk):
+                        # 速報にもセッション固定の辞書を当てる（固有名詞を速報時点から正す）。
+                        # 句読点の自動付与や記号化は速報には掛けない（本文側の postprocess が担う）。
+                        if dictionary_snapshot is not None and text:
+                            text = postprocess(
+                                text, strip_space=False, symbol_dictation=False,
+                                replacements=dictionary_snapshot.replacement_plan,
+                                symbols={}, auto_punctuate=False)
                         await ws.send_text(json.dumps({
                             "type": "stream", "text": text, "final": is_final,
                         }))

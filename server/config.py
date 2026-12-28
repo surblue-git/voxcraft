@@ -193,6 +193,13 @@ class Config:
     # ストリーミング速報プレビュー（Nemotron の partial を stream メッセージで送る）。
     # 文字起こしモード専用で、本文への挿入は従来どおり chunk が行う（表示専用）。
     stream_preview: bool = _env("VOXCRAFT_STREAM_PREVIEW", "0") == "1"
+    # 補正（30秒再認識）にも会場ノイズ減算を掛けるか。既定OFF = 従来どおり生音声。
+    # VAIO等のCPU補正では効果が大きい反面、SNR推定のない短い窓では効きが限定的なため、
+    # 実測してから立てる想定（VOXCRAFT_REFINE_DENOISE=1）。
+    refine_denoise: bool = _env("VOXCRAFT_REFINE_DENOISE", "0") == "1"
+    # 補正 beam 幅の下限。従来は8固定相当（max(config.beam_size, 8)）だった。
+    # CPU運用で beam1/5 を試したい場合に下げるための逃がし（既定8=従来どおり）。
+    refine_beam_min: int = int(_env("VOXCRAFT_REFINE_BEAM_MIN", "8"))
 
     # --- 欠落区間の選択的自動再認識（文字起こし専用） ---
     # VADが捨てた区間がこれ以上続き、かつ下の音声根拠を満たす場合だけ再認識する。

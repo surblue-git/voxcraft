@@ -233,6 +233,25 @@ class NemotronRefiner:
         return text.strip()
 
 
+def denoise_audio(audio: np.ndarray) -> np.ndarray:
+    """補正用の切り出し音声に会場ノイズ減算を掛ける（server/denoise.py 流用）。
+
+    窓を丸ごと渡す前提のため、推定器はこの窓の中で feed→process を100ms刻みに
+    行う。SNRが良ければ強さ0で元の音声がそのまま返る（本体の速報側と同じ規則）。
+    """
+    from denoise import NoiseSuppressor
+
+    sup = NoiseSuppressor(config.sample_rate)
+    step = config.sample_rate // 10
+    out: list[np.ndarray] = []
+    for off in range(0, audio.size, step):
+        chunk = audio[off:off + step]
+        sup.feed(chunk)
+        processed, _alpha = sup.process(chunk)
+        out.append(processed)
+    return np.concatenate(out) if out else audio
+
+
 _refiner = None
 _refiner_lock = threading.Lock()
 

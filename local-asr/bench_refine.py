@@ -23,6 +23,7 @@ from __future__ import annotations
 import argparse
 import difflib
 import json
+import sys
 import time
 from pathlib import Path
 
@@ -78,18 +79,42 @@ def run_nemotron(model_dir: str, wins: list[dict], threads: int) -> list[dict]:
     return results
 
 
-def run_whisper(model_name: str, wins: list[dict], threads: int) -> list[dict]:
-    from faster_whisper import WhisperModel
+def denoise_full(pcm: bytes) -> np.ndarray:
+    """server/denoise.py の NoiseSuppressor をファイル全体に順次適用する。
 
-    t0 = time.perf_counter()
-    model = WhisperModel(model_name, device="cpu", compute_type="int8",
-                         cpu_threads=threads)
-    load_sec = time.perf_counter() - t0
+    サーバー本体の使い方に寄せる: 全音声を feed し（ノイズ推定の材料）、
+    認識に渡す区間だけ process する。ここでは100ms刻みで両方を通す。
+    """
+    server_dir = str(Path(__file__).resolve().parent.parent / "server")
+    if server_dir not in sys.path:
+        sys.path.insert(0, server_dir)
+    from denoise import NoiseSuppressor
+
+    x = np.frombuffer(pcm, dtype="<i2").astype(np.float32) / 32768.0
+    sup = NoiseSuppressor(SAMPLE_RATE)
+    out: list[np.ndarray] = []
+    step = SAMPLE_RATE // 10
+    for off in range(0, x.size, step):
+        chunk = x[off:off + step]
+        sup.feed(chunk)
+        processed, _alpha = sup.process(chunk)
+        out.append(processed)
+    return np.concatenate(out) if out else x
+
+
+def run_whisper(model, wins: list[dict], beam_size: int, hotwords: str,
+                denoised: np.ndarray | None, load_sec: float | None) -> list[dict]:
     results = []
     for w in wins:
+        if denoised is not None:
+            s = int(w["start_sec"] * SAMPLE_RATE)
+            audio = denoised[s:s + int(w["sec"] * SAMPLE_RATE)]
+        else:
+            audio = w["float32"]
         t = time.perf_counter()
-        segments, _ = model.transcribe(w["float32"], language="ja",
-                                       beam_size=5, vad_filter=True)
+        segments, _ = model.transcribe(
+            audio, language="ja", beam_size=beam_size, vad_filter=True,
+            hotwords=hotwords or None)
         text = "".join(seg.text for seg in segments).strip()
         text = convert_kanji_numerals(text)
         elapsed = time.perf_counter() - t
@@ -97,7 +122,7 @@ def run_whisper(model_name: str, wins: list[dict], threads: int) -> list[dict]:
                         "process_sec": round(elapsed, 3),
                         "rtf": round(elapsed / w["sec"], 3),
                         "text": text})
-    if results:
+    if results and load_sec is not None:
         results[0]["load_sec"] = round(load_sec, 2)
     return results
 
@@ -132,6 +157,14 @@ def main() -> None:
                     help="繰り返し指定可（560ms/1120ms 等のモデルフォルダ）")
     ap.add_argument("--whisper-model", default="",
                     help="faster-whisper モデル名（CPU int8）。例: small")
+    ap.add_argument("--whisper-models", default="",
+                    help="カンマ区切りの複数モデル（--whisper-model より優先）")
+    ap.add_argument("--beam-sizes", default="5",
+                    help="カンマ区切りの beam 幅リスト。例: 1,5,8")
+    ap.add_argument("--denoise", action="store_true",
+                    help="Whisper入力にサーバーと同じノイズ減算を掛ける")
+    ap.add_argument("--hotwords", default="",
+                    help="Whisperへ渡す hotwords 文字列（短い用語のみ推奨）")
     ap.add_argument("--reference-text", type=Path, default=None,
                     help="リモートGPU結果などの参照テキスト（UTF-8）")
     ap.add_argument("--keywords", default="",
@@ -150,11 +183,30 @@ def main() -> None:
         label = f"nemotron:{Path(d).name}"
         candidates.append(summarize(label, run_nemotron(d, wins, args.threads),
                                     reference, keywords))
-    if args.whisper_model:
-        label = f"whisper-cpu:{args.whisper_model}"
-        candidates.append(summarize(
-            label, run_whisper(args.whisper_model, wins, args.threads),
-            reference, keywords))
+    model_names = ([m.strip() for m in args.whisper_models.split(",") if m.strip()]
+                   or ([args.whisper_model] if args.whisper_model else []))
+    if model_names:
+        from faster_whisper import WhisperModel
+
+        beam_sizes = [int(b) for b in args.beam_sizes.split(",") if b.strip()]
+        denoised = denoise_full(pcm) if args.denoise else None
+        for model_name in model_names:
+            t0 = time.perf_counter()
+            model = WhisperModel(model_name, device="cpu", compute_type="int8",
+                                 cpu_threads=args.threads)
+            load_sec = time.perf_counter() - t0
+            for beam in beam_sizes:
+                label = f"whisper-cpu:{model_name} beam={beam}"
+                if args.denoise:
+                    label += "+denoise"
+                if args.hotwords:
+                    label += "+hotwords"
+                candidates.append(summarize(
+                    label,
+                    run_whisper(model, wins, beam, args.hotwords,
+                                denoised, load_sec),
+                    reference, keywords))
+                load_sec = None  # ロード時間はそのモデルの初回だけ記録する
 
     result = {
         "wav": str(args.wav),

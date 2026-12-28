@@ -232,7 +232,7 @@ class AsrOptions:
             vad_filter=False,
             no_speech_threshold=0.99,
             logprob_threshold=-5.0,
-            beam_size=max(config.beam_size, 8),
+            beam_size=max(config.beam_size, config.refine_beam_min),
             block_hallucinations=False,
             # 実音声で短い述語を落としたため、前のWhisper窓へ依存させない。
             condition_on_previous=False,
